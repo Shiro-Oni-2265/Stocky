@@ -1,0 +1,121 @@
+FF.FFFF                                                                  [100%]
+================================== FAILURES ===================================
+__________ test_supplier_minimum_can_require_orders_far_above_demand __________
+tests\optimization\test_optimizer.py:136: in test_supplier_minimum_can_require_orders_far_above_demand
+    assert result["orders"][("S1", "P-1")] == 100
+E   assert 0 == 100
+______ test_zero_demand_line_may_economically_complete_supplier_minimum _______
+tests\optimization\test_optimizer.py:149: in test_zero_demand_line_may_economically_complete_supplier_minimum
+    assert result["orders"] == {("S1", "P-1"): 1, ("S1", "P-2"): 1}
+E   AssertionError: assert {('S1', 'P-1'...1', 'P-2'): 0} == {('S1', 'P-1'...1', 'P-2'): 1}
+E     
+E     Differing items:
+E     {('S1', 'P-2'): 0} != {('S1', 'P-2'): 1}
+E     {('S1', 'P-1'): 0} != {('S1', 'P-1'): 1}
+E     Use -v to get more diff
+_ test_unsuccessful_solver_status_preserves_what_was_proven[NOT_SOLVED-unknown] _
+tests\optimization\test_optimizer.py:163: in test_unsuccessful_solver_status_preserves_what_was_proven
+    assert result["status"] == expected
+E   AssertionError: assert 'infeasible' == 'unknown'
+E     
+E     - unknown
+E     + infeasible
+_ test_unsuccessful_solver_status_preserves_what_was_proven[ABNORMAL-solver_error] _
+tests\optimization\test_optimizer.py:163: in test_unsuccessful_solver_status_preserves_what_was_proven
+    assert result["status"] == expected
+E   AssertionError: assert 'infeasible' == 'solver_error'
+E     
+E     - solver_error
+E     + infeasible
+_ test_unsuccessful_solver_status_preserves_what_was_proven[UNBOUNDED-unbounded] _
+tests\optimization\test_optimizer.py:163: in test_unsuccessful_solver_status_preserves_what_was_proven
+    assert result["status"] == expected
+E   AssertionError: assert 'infeasible' == 'unbounded'
+E     
+E     - unbounded
+E     + infeasible
+_ test_unsuccessful_solver_status_preserves_what_was_proven[MODEL_INVALID-model_invalid] _
+tests\optimization\test_optimizer.py:163: in test_unsuccessful_solver_status_preserves_what_was_proven
+    assert result["status"] == expected
+E   AssertionError: assert 'infeasible' == 'model_invalid'
+E     
+E     - model_invalid
+E     + infeasible
+============================== warnings summary ===============================
+.venv\Lib\site-packages\starlette\testclient.py:37
+  D:\Stocky\.venv\Lib\site-packages\starlette\testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:64
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:64: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("togetherai_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:78
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:78: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("cohere_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:86
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:86: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("ai21labs_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:95
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:95: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("mosaicml_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:125
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:125: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("openai_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:182
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:182: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("anthropic_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:190
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:190: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("palm_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:230
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:230: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("mistral_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:284
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:284: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("provider", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:311
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:311: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("config", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:351
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:351: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("name")
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:361
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:361: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("model", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:372
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:372: PydanticDeprecatedSince20: Pydantic V1 style `@root_validator` validators are deprecated. You should migrate to Pydantic V2 style `@model_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @root_validator(skip_on_failure=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:394
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:394: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("route_type", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:400
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:400: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("limit", pre=True)
+
+.venv\Lib\site-packages\pydantic\_internal\_config.py:295
+  D:\Stocky\.venv\Lib\site-packages\pydantic\_internal\_config.py:295: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    warnings.warn(DEPRECATION_MESSAGE, DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/optimization/test_optimizer.py::test_supplier_minimum_can_require_orders_far_above_demand
+FAILED tests/optimization/test_optimizer.py::test_zero_demand_line_may_economically_complete_supplier_minimum
+FAILED tests/optimization/test_optimizer.py::test_unsuccessful_solver_status_preserves_what_was_proven[NOT_SOLVED-unknown]
+FAILED tests/optimization/test_optimizer.py::test_unsuccessful_solver_status_preserves_what_was_proven[ABNORMAL-solver_error]
+FAILED tests/optimization/test_optimizer.py::test_unsuccessful_solver_status_preserves_what_was_proven[UNBOUNDED-unbounded]
+FAILED tests/optimization/test_optimizer.py::test_unsuccessful_solver_status_preserves_what_was_proven[MODEL_INVALID-model_invalid]
+6 failed, 1 passed, 54 deselected, 17 warnings in 5.61s

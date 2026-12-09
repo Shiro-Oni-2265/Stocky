@@ -1,0 +1,490 @@
+{
+  "purpose": "correctness smoke; not a policy effectiveness benchmark",
+  "seed": 42,
+  "data_end_date": "2026-12-08",
+  "result": {
+    "simulation_id": null,
+    "horizon_days": 7,
+    "random_seed": 42,
+    "sku_count": 72,
+    "summary_table": [
+      {
+        "policy": "fixed_threshold",
+        "stockout_rate": 0.0913,
+        "fill_rate": 0.8898,
+        "service_level": 0.9087,
+        "days_with_stockout": 7,
+        "total_demand_units": 7498,
+        "total_sold_units": 6672,
+        "lost_sales_units": 826,
+        "waste_units": 256,
+        "average_inventory_units": 5184.43,
+        "total_purchasing_cost": 70669500.0,
+        "inventory_holding_cost": 535943.54,
+        "waste_cost": 7167000.0,
+        "lost_sales_margin_cost": 4617900.0,
+        "total_operational_cost": 125724643.54,
+        "estimated_revenue": 158848000.0,
+        "estimated_gross_profit": 37741256.46
+      },
+      {
+        "policy": "historical_avg",
+        "stockout_rate": 0.0556,
+        "fill_rate": 0.9429,
+        "service_level": 0.9444,
+        "days_with_stockout": 7,
+        "total_demand_units": 7498,
+        "total_sold_units": 7070,
+        "lost_sales_units": 428,
+        "waste_units": 256,
+        "average_inventory_units": 6461.43,
+        "total_purchasing_cost": 115908200.0,
+        "inventory_holding_cost": 593945.1,
+        "waste_cost": 7167000.0,
+        "lost_sales_margin_cost": 2177800.0,
+        "total_operational_cost": 129019945.1,
+        "estimated_revenue": 166965500.0,
+        "estimated_gross_profit": 40123354.9
+      },
+      {
+        "policy": "seasonal_naive_rop",
+        "stockout_rate": 0.0536,
+        "fill_rate": 0.9431,
+        "service_level": 0.9464,
+        "days_with_stockout": 7,
+        "total_demand_units": 7498,
+        "total_sold_units": 7071,
+        "lost_sales_units": 427,
+        "waste_units": 256,
+        "average_inventory_units": 6548.86,
+        "total_purchasing_cost": 112441800.0,
+        "inventory_holding_cost": 603602.34,
+        "waste_cost": 7167000.0,
+        "lost_sales_margin_cost": 2168300.0,
+        "total_operational_cost": 129048602.34,
+        "estimated_revenue": 167003500.0,
+        "estimated_gross_profit": 40123197.66
+      },
+      {
+        "policy": "stocky_ml_rop",
+        "stockout_rate": 0.0615,
+        "fill_rate": 0.9387,
+        "service_level": 0.9385,
+        "days_with_stockout": 7,
+        "total_demand_units": 7498,
+        "total_sold_units": 7038,
+        "lost_sales_units": 460,
+        "waste_units": 256,
+        "average_inventory_units": 6337.86,
+        "total_purchasing_cost": 115727300.0,
+        "inventory_holding_cost": 587947.81,
+        "waste_cost": 7167000.0,
+        "lost_sales_margin_cost": 2446600.0,
+        "total_operational_cost": 128547547.81,
+        "estimated_revenue": 165961500.0,
+        "estimated_gross_profit": 39860552.19
+      },
+      {
+        "policy": "stocky_ml_opt",
+        "stockout_rate": 0.1012,
+        "fill_rate": 0.7801,
+        "service_level": 0.8988,
+        "days_with_stockout": 7,
+        "total_demand_units": 7498,
+        "total_sold_units": 5849,
+        "lost_sales_units": 1649,
+        "waste_units": 256,
+        "average_inventory_units": 5734.0,
+        "total_purchasing_cost": 127534000.0,
+        "inventory_holding_cost": 600011.91,
+        "waste_cost": 7167000.0,
+        "lost_sales_margin_cost": 4533900.0,
+        "total_operational_cost": 126922711.91,
+        "estimated_revenue": 160150000.0,
+        "estimated_gross_profit": 37761188.09
+      }
+    ],
+    "comparison_summary": {
+      "baseline_policy": "fixed_threshold",
+      "candidate_policy": "stocky_ml_opt",
+      "stockout_rate_reduction_pct": -10.84,
+      "holding_cost_reduction_pct": -11.95,
+      "waste_units_reduction_pct": 0.0,
+      "total_cost_reduction_pct": -0.95,
+      "simulation_disclaimer": "Results reflect controlled simulation assumptions and synthetic/historical demand replay, not guaranteed real-world savings."
+    },
+    "trajectories": {
+      "fixed_threshold": [
+        {
+          "day": 1,
+          "start_inventory": 7734,
+          "received": 0,
+          "sold": 796,
+          "lost_sales": 1,
+          "expired": 0,
+          "end_inventory": 6938,
+          "ordered": 1326
+        },
+        {
+          "day": 2,
+          "start_inventory": 6938,
+          "received": 0,
+          "sold": 661,
+          "lost_sales": 170,
+          "expired": 0,
+          "end_inventory": 6277,
+          "ordered": 264
+        },
+        {
+          "day": 3,
+          "start_inventory": 6277,
+          "received": 636,
+          "sold": 823,
+          "lost_sales": 83,
+          "expired": 256,
+          "end_inventory": 5834,
+          "ordered": 276
+        },
+        {
+          "day": 4,
+          "start_inventory": 5834,
+          "received": 696,
+          "sold": 1192,
+          "lost_sales": 56,
+          "expired": 0,
+          "end_inventory": 5338,
+          "ordered": 596
+        },
+        {
+          "day": 5,
+          "start_inventory": 5338,
+          "received": 306,
+          "sold": 1285,
+          "lost_sales": 164,
+          "expired": 0,
+          "end_inventory": 4359,
+          "ordered": 1090
+        },
+        {
+          "day": 6,
+          "start_inventory": 4359,
+          "received": 468,
+          "sold": 974,
+          "lost_sales": 185,
+          "expired": 0,
+          "end_inventory": 3853,
+          "ordered": 778
+        },
+        {
+          "day": 7,
+          "start_inventory": 3853,
+          "received": 780,
+          "sold": 941,
+          "lost_sales": 167,
+          "expired": 0,
+          "end_inventory": 3692,
+          "ordered": 548
+        }
+      ],
+      "historical_avg": [
+        {
+          "day": 1,
+          "start_inventory": 7734,
+          "received": 0,
+          "sold": 796,
+          "lost_sales": 1,
+          "expired": 0,
+          "end_inventory": 6938,
+          "ordered": 3222
+        },
+        {
+          "day": 2,
+          "start_inventory": 6938,
+          "received": 0,
+          "sold": 661,
+          "lost_sales": 170,
+          "expired": 0,
+          "end_inventory": 6277,
+          "ordered": 760
+        },
+        {
+          "day": 3,
+          "start_inventory": 6277,
+          "received": 1368,
+          "sold": 823,
+          "lost_sales": 83,
+          "expired": 256,
+          "end_inventory": 6566,
+          "ordered": 522
+        },
+        {
+          "day": 4,
+          "start_inventory": 6566,
+          "received": 1708,
+          "sold": 1192,
+          "lost_sales": 56,
+          "expired": 0,
+          "end_inventory": 7082,
+          "ordered": 594
+        },
+        {
+          "day": 5,
+          "start_inventory": 7082,
+          "received": 1014,
+          "sold": 1397,
+          "lost_sales": 52,
+          "expired": 0,
+          "end_inventory": 6699,
+          "ordered": 820
+        },
+        {
+          "day": 6,
+          "start_inventory": 6699,
+          "received": 288,
+          "sold": 1135,
+          "lost_sales": 24,
+          "expired": 0,
+          "end_inventory": 5852,
+          "ordered": 702
+        },
+        {
+          "day": 7,
+          "start_inventory": 5852,
+          "received": 1030,
+          "sold": 1066,
+          "lost_sales": 42,
+          "expired": 0,
+          "end_inventory": 5816,
+          "ordered": 684
+        }
+      ],
+      "seasonal_naive_rop": [
+        {
+          "day": 1,
+          "start_inventory": 7734,
+          "received": 0,
+          "sold": 796,
+          "lost_sales": 1,
+          "expired": 0,
+          "end_inventory": 6938,
+          "ordered": 3348
+        },
+        {
+          "day": 2,
+          "start_inventory": 6938,
+          "received": 0,
+          "sold": 661,
+          "lost_sales": 170,
+          "expired": 0,
+          "end_inventory": 6277,
+          "ordered": 876
+        },
+        {
+          "day": 3,
+          "start_inventory": 6277,
+          "received": 1428,
+          "sold": 823,
+          "lost_sales": 83,
+          "expired": 256,
+          "end_inventory": 6626,
+          "ordered": 418
+        },
+        {
+          "day": 4,
+          "start_inventory": 6626,
+          "received": 1884,
+          "sold": 1193,
+          "lost_sales": 55,
+          "expired": 0,
+          "end_inventory": 7317,
+          "ordered": 510
+        },
+        {
+          "day": 5,
+          "start_inventory": 7317,
+          "received": 876,
+          "sold": 1397,
+          "lost_sales": 52,
+          "expired": 0,
+          "end_inventory": 6796,
+          "ordered": 854
+        },
+        {
+          "day": 6,
+          "start_inventory": 6796,
+          "received": 264,
+          "sold": 1135,
+          "lost_sales": 24,
+          "expired": 0,
+          "end_inventory": 5925,
+          "ordered": 740
+        },
+        {
+          "day": 7,
+          "start_inventory": 5925,
+          "received": 1104,
+          "sold": 1066,
+          "lost_sales": 42,
+          "expired": 0,
+          "end_inventory": 5963,
+          "ordered": 384
+        }
+      ],
+      "stocky_ml_rop": [
+        {
+          "day": 1,
+          "start_inventory": 7734,
+          "received": 0,
+          "sold": 796,
+          "lost_sales": 1,
+          "expired": 0,
+          "end_inventory": 6938,
+          "ordered": 3003
+        },
+        {
+          "day": 2,
+          "start_inventory": 6938,
+          "received": 0,
+          "sold": 661,
+          "lost_sales": 170,
+          "expired": 0,
+          "end_inventory": 6277,
+          "ordered": 838
+        },
+        {
+          "day": 3,
+          "start_inventory": 6277,
+          "received": 1344,
+          "sold": 823,
+          "lost_sales": 83,
+          "expired": 256,
+          "end_inventory": 6542,
+          "ordered": 516
+        },
+        {
+          "day": 4,
+          "start_inventory": 6542,
+          "received": 1648,
+          "sold": 1192,
+          "lost_sales": 56,
+          "expired": 0,
+          "end_inventory": 6998,
+          "ordered": 639
+        },
+        {
+          "day": 5,
+          "start_inventory": 6998,
+          "received": 879,
+          "sold": 1391,
+          "lost_sales": 58,
+          "expired": 0,
+          "end_inventory": 6486,
+          "ordered": 518
+        },
+        {
+          "day": 6,
+          "start_inventory": 6486,
+          "received": 366,
+          "sold": 1125,
+          "lost_sales": 34,
+          "expired": 0,
+          "end_inventory": 5727,
+          "ordered": 945
+        },
+        {
+          "day": 7,
+          "start_inventory": 5727,
+          "received": 720,
+          "sold": 1050,
+          "lost_sales": 58,
+          "expired": 0,
+          "end_inventory": 5397,
+          "ordered": 858
+        }
+      ],
+      "stocky_ml_opt": [
+        {
+          "day": 1,
+          "start_inventory": 7734,
+          "received": 0,
+          "sold": 796,
+          "lost_sales": 1,
+          "expired": 0,
+          "end_inventory": 6938,
+          "ordered": 1559
+        },
+        {
+          "day": 2,
+          "start_inventory": 6938,
+          "received": 0,
+          "sold": 661,
+          "lost_sales": 170,
+          "expired": 0,
+          "end_inventory": 6277,
+          "ordered": 0
+        },
+        {
+          "day": 3,
+          "start_inventory": 6277,
+          "received": 750,
+          "sold": 774,
+          "lost_sales": 132,
+          "expired": 256,
+          "end_inventory": 5997,
+          "ordered": 0
+        },
+        {
+          "day": 4,
+          "start_inventory": 5997,
+          "received": 0,
+          "sold": 966,
+          "lost_sales": 282,
+          "expired": 0,
+          "end_inventory": 5031,
+          "ordered": 2660
+        },
+        {
+          "day": 5,
+          "start_inventory": 5031,
+          "received": 653,
+          "sold": 950,
+          "lost_sales": 499,
+          "expired": 0,
+          "end_inventory": 4734,
+          "ordered": 0
+        },
+        {
+          "day": 6,
+          "start_inventory": 4734,
+          "received": 2049,
+          "sold": 859,
+          "lost_sales": 300,
+          "expired": 0,
+          "end_inventory": 5924,
+          "ordered": 0
+        },
+        {
+          "day": 7,
+          "start_inventory": 5924,
+          "received": 156,
+          "sold": 843,
+          "lost_sales": 265,
+          "expired": 0,
+          "end_inventory": 5237,
+          "ordered": 2652
+        }
+      ]
+    },
+    "scenario_assumptions": {
+      "initial_inventory": "current_snapshot",
+      "historical_backtest": false,
+      "replay_start": "2026-12-02",
+      "replay_end": "2026-12-08",
+      "forecast_information_cutoff": "2026-12-02",
+      "missing_sales_days": "assumed_zero_recorded_sales",
+      "missing_forecasts": "pre_replay_historical_mean_and_mean_plus_1.28_std",
+      "missing_prior_history": "zero_demand_baseline",
+      "limitations": "Controlled scenario using current stock and batch ages with past recorded sales; not historical inventory reconstruction or uncensored demand. Missing forecasts use historical baselines, so ML policy names do not establish ML benefit. Existing incoming/reserved snapshot quantities are not modeled as scheduled deliveries/backlog."
+    }
+  }
+}

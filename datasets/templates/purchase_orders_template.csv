@@ -1,0 +1,2 @@
+po_number,store_code,supplier_code,sku,ordered_qty,unit_cost,status
+PO-2026-0001,HCM-Q1,SUP-VN-01,SKU-BEV-001,48,8200,ordered

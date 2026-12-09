@@ -1,0 +1,94 @@
+...FFF                                                                   [100%]
+================================== FAILURES ===================================
+_____ test_generation_without_active_model_validates_scope_first[scope0] ______
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000001CFAC447950>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001CFADAA8A90>
+scope = {'store_id': 'FOREIGN'}
+
+    @pytest.mark.parametrize("scope", [{"store_id": "FOREIGN"}, {"product_id": "FOREIGN"}])
+    def test_generation_without_active_model_validates_scope_first(db_session, monkeypatch, scope):
+        def forbidden_train(*args, **kwargs):
+            pytest.fail("Foreign scope triggered full-organization training")
+    
+        monkeypatch.setattr(forecasting, "train_and_generate_for_org", forbidden_train)
+        with pytest.raises(HTTPException) as exc:
+>           forecasting.generate_forecasts(
+                forecasting.GenerateForecastsRequest(**scope),
+                SimpleNamespace(organization_id="ORG"), db_session,
+            )
+
+tests\ml\test_forecasting_boundaries.py:49: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+apps\api\routers\forecasting.py:272: in generate_forecasts
+    res = train_and_generate_for_org(db, current_user.organization_id, payload.horizon_days)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = (<sqlalchemy.orm.session.Session object at 0x000001CFAC447950>, 'ORG', 28)
+kwargs = {}
+
+    def forbidden_train(*args, **kwargs):
+>       pytest.fail("Foreign scope triggered full-organization training")
+E       Failed: Foreign scope triggered full-organization training
+
+tests\ml\test_forecasting_boundaries.py:45: Failed
+_____ test_generation_without_active_model_validates_scope_first[scope1] ______
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000001CFAC470390>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001CFADB2E490>
+scope = {'product_id': 'FOREIGN'}
+
+    @pytest.mark.parametrize("scope", [{"store_id": "FOREIGN"}, {"product_id": "FOREIGN"}])
+    def test_generation_without_active_model_validates_scope_first(db_session, monkeypatch, scope):
+        def forbidden_train(*args, **kwargs):
+            pytest.fail("Foreign scope triggered full-organization training")
+    
+        monkeypatch.setattr(forecasting, "train_and_generate_for_org", forbidden_train)
+        with pytest.raises(HTTPException) as exc:
+>           forecasting.generate_forecasts(
+                forecasting.GenerateForecastsRequest(**scope),
+                SimpleNamespace(organization_id="ORG"), db_session,
+            )
+
+tests\ml\test_forecasting_boundaries.py:49: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+apps\api\routers\forecasting.py:272: in generate_forecasts
+    res = train_and_generate_for_org(db, current_user.organization_id, payload.horizon_days)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = (<sqlalchemy.orm.session.Session object at 0x000001CFAC470390>, 'ORG', 28)
+kwargs = {}
+
+    def forbidden_train(*args, **kwargs):
+>       pytest.fail("Foreign scope triggered full-organization training")
+E       Failed: Foreign scope triggered full-organization training
+
+tests\ml\test_forecasting_boundaries.py:45: Failed
+______________ test_new_model_generation_retains_requested_scope ______________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001CFADE506D0>
+
+    def test_new_model_generation_retains_requested_scope(monkeypatch):
+        monkeypatch.setattr(forecasting, "_load_forecasting_inputs", lambda *args: (
+            None, {}, set(), [], {"S1": (0, "S1")}, [SimpleNamespace(id="P1")],
+        ))
+        monkeypatch.setattr(forecasting, "run_rolling_origin_experiment", lambda **kwargs: {})
+        active = SimpleNamespace(id="active", version="test", status="active",
+                                 is_active=True, metrics_json={}, baseline_comparison_json={})
+        monkeypatch.setattr(forecasting, "register_and_log_model", lambda **kwargs: active)
+        captured = {}
+    
+        def generate(**kwargs):
+            captured.update(kwargs)
+            return 7
+    
+        monkeypatch.setattr(forecasting, "_generate_and_store_forecasts", generate)
+>       result = forecasting.train_and_generate_for_org(None, "ORG", store_id="S1", product_id="P1")
+E       TypeError: train_and_generate_for_org() got an unexpected keyword argument 'store_id'
+
+tests\ml\test_forecasting_boundaries.py:71: TypeError
+=========================== short test summary info ===========================
+FAILED tests/ml/test_forecasting_boundaries.py::test_generation_without_active_model_validates_scope_first[scope0]
+FAILED tests/ml/test_forecasting_boundaries.py::test_generation_without_active_model_validates_scope_first[scope1]
+FAILED tests/ml/test_forecasting_boundaries.py::test_new_model_generation_retains_requested_scope
+3 failed, 3 passed, 17 warnings in 3.73s

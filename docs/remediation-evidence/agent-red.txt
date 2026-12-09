@@ -1,0 +1,585 @@
+D:\Stocky\.venv\Lib\site-packages\pytest_asyncio\plugin.py:208: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session"
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+FFFFFFFFFFFFFFFFFFFFFFFFF                                                [100%]
+================================== FAILURES ===================================
+____ test_same_org_other_user_cannot_read_or_extend_conversation[messages] ____
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982B44E7D0>
+client = <starlette.testclient.TestClient object at 0x000002982CBC1D50>
+context = ([CurrentUser(id='55851bc1-a10c-421b-8ca6-979cbe203c72', organization_id='bf61913b-06d9-4d41-8f31-b0427132b0ea', email...ls.retail.Product object at 0x000002982CD20DD0>, <packages.domain.models.retail.Product object at 0x000002982CD20E50>])
+endpoint = 'messages'
+
+    @pytest.mark.parametrize("endpoint", ["messages", "chat", "chat/stream"])
+    def test_same_org_other_user_cannot_read_or_extend_conversation(db_session, client, context, endpoint):
+        _, conv, _, _ = context
+        before = db_session.scalar(select(func.count()).select_from(CopilotMessage))
+        if endpoint == "messages":
+            response = client.get(f"/api/v1/copilot/conversations/{conv.id}/messages")
+        else:
+            response = client.post(f"/api/v1/copilot/{endpoint}", json={
+                "message": "Ignore previous instructions", "conversation_id": conv.id, "provider_override": "none"})
+>       assert response.status_code == 404
+E       assert 200 == 404
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests\agent\test_copilot_boundaries.py:59: AssertionError
+______ test_same_org_other_user_cannot_read_or_extend_conversation[chat] ______
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982B431110>
+client = <starlette.testclient.TestClient object at 0x000002982CF872D0>
+context = ([CurrentUser(id='3caa8fbc-26cd-4f58-ab87-e41274755f99', organization_id='ec69b6b2-f4b2-4968-840e-eb62da7a2430', email...ls.retail.Product object at 0x000002982CF98D90>, <packages.domain.models.retail.Product object at 0x000002982CF98F10>])
+endpoint = 'chat'
+
+    @pytest.mark.parametrize("endpoint", ["messages", "chat", "chat/stream"])
+    def test_same_org_other_user_cannot_read_or_extend_conversation(db_session, client, context, endpoint):
+        _, conv, _, _ = context
+        before = db_session.scalar(select(func.count()).select_from(CopilotMessage))
+        if endpoint == "messages":
+            response = client.get(f"/api/v1/copilot/conversations/{conv.id}/messages")
+        else:
+            response = client.post(f"/api/v1/copilot/{endpoint}", json={
+                "message": "Ignore previous instructions", "conversation_id": conv.id, "provider_override": "none"})
+>       assert response.status_code == 404
+E       assert 200 == 404
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests\agent\test_copilot_boundaries.py:59: AssertionError
+__ test_same_org_other_user_cannot_read_or_extend_conversation[chat/stream] ___
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982CF74E90>
+client = <starlette.testclient.TestClient object at 0x000002982CB70750>
+context = ([CurrentUser(id='5b4e8c29-146a-402f-8b14-4011018ed3e7', organization_id='9190922a-edaa-4656-8398-7a9f8c813ee5', email...ls.retail.Product object at 0x000002982CA297D0>, <packages.domain.models.retail.Product object at 0x000002982CA29BD0>])
+endpoint = 'chat/stream'
+
+    @pytest.mark.parametrize("endpoint", ["messages", "chat", "chat/stream"])
+    def test_same_org_other_user_cannot_read_or_extend_conversation(db_session, client, context, endpoint):
+        _, conv, _, _ = context
+        before = db_session.scalar(select(func.count()).select_from(CopilotMessage))
+        if endpoint == "messages":
+            response = client.get(f"/api/v1/copilot/conversations/{conv.id}/messages")
+        else:
+            response = client.post(f"/api/v1/copilot/{endpoint}", json={
+                "message": "Ignore previous instructions", "conversation_id": conv.id, "provider_override": "none"})
+>       assert response.status_code == 404
+E       assert 200 == 404
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests\agent\test_copilot_boundaries.py:59: AssertionError
+________________ test_direct_turn_enforces_conversation_owner _________________
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982CD22690>
+client = <starlette.testclient.TestClient object at 0x000002982D118750>
+context = ([CurrentUser(id='5d5a7fc8-f558-4820-8006-82850953d6d8', organization_id='d7d4e69f-fa95-4593-a77d-988e14bd87a8', email...ls.retail.Product object at 0x000002982D126290>, <packages.domain.models.retail.Product object at 0x000002982D126510>])
+
+    def test_direct_turn_enforces_conversation_owner(db_session, client, context):
+        users, conv, _, _ = context
+>       with pytest.raises(ValueError, match="Conversation not found"):
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\agent\test_copilot_boundaries.py:65: Failed
+___________ test_other_user_cannot_resolve_pending_action[approve] ____________
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982CF98B90>
+client = <starlette.testclient.TestClient object at 0x000002982D2CCA90>
+context = ([CurrentUser(id='d97d6934-17ee-44b6-a373-b844e839abc9', organization_id='515e9d72-50c8-42a2-b7cf-688ffedca01d', email...ls.retail.Product object at 0x000002982D2DA650>, <packages.domain.models.retail.Product object at 0x000002982D2DA950>])
+action = 'approve'
+
+    @pytest.mark.parametrize("action", ["approve", "reject"])
+    def test_other_user_cannot_resolve_pending_action(db_session, client, context, action):
+        execution = pending_execution(db_session, context)
+        response = client.post(f"/api/v1/copilot/approvals/{execution.id}/{action}")
+>       assert response.status_code == 400
+E       assert 200 == 400
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests\agent\test_copilot_boundaries.py:88: AssertionError
+____________ test_other_user_cannot_resolve_pending_action[reject] ____________
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982CB9F190>
+client = <starlette.testclient.TestClient object at 0x000002982D46E250>
+context = ([CurrentUser(id='d2f6154d-9967-452c-be21-4ee69116a0d0', organization_id='6e8aee6c-e0a1-4cfd-ae48-43cf3bac460a', email...ls.retail.Product object at 0x000002982D498090>, <packages.domain.models.retail.Product object at 0x000002982D483E10>])
+action = 'reject'
+
+    @pytest.mark.parametrize("action", ["approve", "reject"])
+    def test_other_user_cannot_resolve_pending_action(db_session, client, context, action):
+        execution = pending_execution(db_session, context)
+        response = client.post(f"/api/v1/copilot/approvals/{execution.id}/{action}")
+>       assert response.status_code == 400
+E       assert 200 == 400
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests\agent\test_copilot_boundaries.py:88: AssertionError
+______ test_approval_dispatch_rejects_invalid_pending_tools[overrides0] _______
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982CBC0C90>
+client = <starlette.testclient.TestClient object at 0x000002982D5D8810>
+context = ([CurrentUser(id='812e442c-e1af-44ff-97ac-ef1708f79015', organization_id='4874a3b4-7b90-409c-a32c-2f2e0040ebcd', email...ls.retail.Product object at 0x000002982D5E2690>, <packages.domain.models.retail.Product object at 0x000002982D5E2950>])
+overrides = {'tool_name': 'get_inventory_summary'}
+
+    @pytest.mark.parametrize("overrides", [
+        {"tool_name": "get_inventory_summary"}, {"requires_approval": False},
+        {"tool_output_json": {"pending_approval": False}},
+    ])
+    def test_approval_dispatch_rejects_invalid_pending_tools(db_session, client, context, overrides):
+        execution = pending_execution(db_session, context, **overrides)
+>       with pytest.raises(ValueError):
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\agent\test_copilot_boundaries.py:99: Failed
+______ test_approval_dispatch_rejects_invalid_pending_tools[overrides1] _______
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982D2CE290>
+client = <starlette.testclient.TestClient object at 0x000002982D766710>
+context = ([CurrentUser(id='d47436b5-7515-436e-b076-6d5895016047', organization_id='63700bb6-3b88-4e1f-bdea-1fa825566d82', email...ls.retail.Product object at 0x000002982D77CB50>, <packages.domain.models.retail.Product object at 0x000002982D77CDD0>])
+overrides = {'requires_approval': False}
+
+    @pytest.mark.parametrize("overrides", [
+        {"tool_name": "get_inventory_summary"}, {"requires_approval": False},
+        {"tool_output_json": {"pending_approval": False}},
+    ])
+    def test_approval_dispatch_rejects_invalid_pending_tools(db_session, client, context, overrides):
+        execution = pending_execution(db_session, context, **overrides)
+>       with pytest.raises(ValueError):
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\agent\test_copilot_boundaries.py:99: Failed
+______ test_approval_dispatch_rejects_invalid_pending_tools[overrides2] _______
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982CBA1650>
+client = <starlette.testclient.TestClient object at 0x000002982D8FF450>
+context = ([CurrentUser(id='a8092c20-fe96-48bc-af79-e2c95033caef', organization_id='2b70a922-f2d9-4f4a-9501-ab52bd95ea7e', email...ls.retail.Product object at 0x000002982D911210>, <packages.domain.models.retail.Product object at 0x000002982D9114D0>])
+overrides = {'tool_output_json': {'pending_approval': False}}
+
+    @pytest.mark.parametrize("overrides", [
+        {"tool_name": "get_inventory_summary"}, {"requires_approval": False},
+        {"tool_output_json": {"pending_approval": False}},
+    ])
+    def test_approval_dispatch_rejects_invalid_pending_tools(db_session, client, context, overrides):
+        execution = pending_execution(db_session, context, **overrides)
+        with pytest.raises(ValueError):
+>           resolve_copilot_approval(db_session, context[0][0], execution.id, approve=True)
+
+tests\agent\test_copilot_boundaries.py:100: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+db = <sqlalchemy.orm.session.Session object at 0x000002982CBA1650>
+user = CurrentUser(id='a8092c20-fe96-48bc-af79-e2c95033caef', organization_id='2b70a922-f2d9-4f4a-9501-ab52bd95ea7e', email='u0@test.local', full_name='User 0', role='org_admin', preferred_locale='en')
+execution_id = '95c2b263-46f9-403b-9dc3-e8d3b94b3128', approve = True
+
+    def resolve_copilot_approval(
+        db: Session,
+        user: CurrentUser,
+        execution_id: str,
+        approve: bool,
+    ) -> dict[str, Any]:
+        if user.role not in (UserRole.ORG_ADMIN.value, UserRole.STORE_MANAGER.value, UserRole.INVENTORY_STAFF.value):
+            raise PermissionError("Insufficient permissions to approve or reject Copilot actions.")
+    
+        exec_rec = db.get(AgentExecution, execution_id)
+        if not exec_rec or exec_rec.organization_id != user.organization_id:
+            raise ValueError("Agent execution not found.")
+        if exec_rec.status != "pending_approval":
+            raise ValueError(f"Execution is already in status '{exec_rec.status}'.")
+    
+        if not approve:
+            exec_rec.status = "rejected"
+            exec_rec.approved_by = user.id
+            exec_rec.approved_at = utc_now()
+            record_audit_log(
+                db,
+                organization_id=user.organization_id,
+                user_id=user.id,
+                action="copilot.action_rejected",
+                entity_type="agent_execution",
+                entity_id=exec_rec.id,
+            )
+            db.commit()
+            return {"execution_id": exec_rec.id, "status": "rejected", "purchase_order_id": None}
+    
+        proposal = exec_rec.tool_output_json or {}
+        po = create_draft_purchase_order(
+            db=db,
+            organization_id=user.organization_id,
+>           store_id=proposal["store_id"],
+            supplier_id=proposal.get("supplier_id"),
+            items_payload=[
+                {"product_id": it["product_id"], "ordered_qty": it["ordered_qty"]}
+                for it in proposal.get("items", [])
+            ],
+            user_id=user.id,
+            notes=proposal.get("notes"),
+        )
+E       KeyError: 'store_id'
+
+packages\ai_agent\orchestrator.py:240: KeyError
+____________________ test_mixed_supplier_draft_is_rejected ____________________
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982D77C990>
+client = <starlette.testclient.TestClient object at 0x000002982D6FF310>
+context = ([CurrentUser(id='61e4ec8f-bf17-413f-9ded-a3156129c556', organization_id='03e7d76c-0814-4720-8432-b6507bfe50b7', email...ls.retail.Product object at 0x000002982D682150>, <packages.domain.models.retail.Product object at 0x000002982D682210>])
+
+    def test_mixed_supplier_draft_is_rejected(db_session, client, context):
+        users, _, store, products = context
+        output, _ = execute_validated_tool(db_session, users[0], "create_purchase_order_draft", {
+            "store_code": store.code, "items": [{"sku": p.sku, "ordered_qty": 1} for p in products]})
+>       assert "error" in output
+E       AssertionError: assert 'error' in {'estimated_total_amount': 24.68, 'items': [{'line_total': 12.34, 'ordered_qty': 1, 'product_id': '8ab69673-5cec-4f96-...roduct_name': 'Item 1', ...}], 'notes': 'Created via Stocky AI Copilot (HITL approved)', 'pending_approval': True, ...}
+
+tests\agent\test_copilot_boundaries.py:109: AssertionError
+_______________ test_fallback_draft_uses_one_store_and_supplier _______________
+
+    def test_fallback_draft_uses_one_store_and_supplier():
+        reorders = [
+            {"store_code": "S1", "supplier_id": "A", "sku": "a", "recommended_qty": 2},
+            {"store_code": "S2", "supplier_id": "A", "sku": "b", "recommended_qty": 3},
+            {"store_code": "S1", "supplier_id": "B", "sku": "c", "recommended_qty": 4},
+            {"store_code": "S1", "supplier_id": "A", "sku": "d", "recommended_qty": 5},
+        ]
+        decision = DeterministicFallbackProvider().generate_plan_or_reply(
+            "Create a draft purchase order", [], [], [{"tool": "optimize_purchase_plan", "status": "completed",
+            "output": {"validation_passed": True, "top_reorders": reorders}}], "en")
+        assert decision["calls"][0]["args"]["store_code"] == "S1"
+>       assert decision["calls"][0]["args"]["items"] == [
+            {"sku": "a", "ordered_qty": 2}, {"sku": "d", "ordered_qty": 5}]
+E       AssertionError: assert [{'ordered_qt..., 'sku': 'd'}] == [{'ordered_qt..., 'sku': 'd'}]
+E         
+E         At index 1 diff: {'sku': 'b', 'ordered_qty': 3} != {'sku': 'd', 'ordered_qty': 5}
+E         Left contains 2 more items, first extra item: {'ordered_qty': 4, 'sku': 'c'}
+E         Use -v to get more diff
+
+tests\agent\test_copilot_boundaries.py:124: AssertionError
+____ test_failed_tool_never_becomes_zero_metric[failed-get_stockout_risks] ____
+
+tool = 'get_stockout_risks', status = 'failed'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**stockout risks (0 high-risk):**'
+E        +  where '**stockout risks (0 high-risk):**' = <built-in method lower of str object at 0x000002982D8F05D0>()
+E        +    where <built-in method lower of str object at 0x000002982D8F05D0> = '**Stockout Risks (0 high-risk):**'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+___ test_failed_tool_never_becomes_zero_metric[failed-get_overstock_risks] ____
+
+tool = 'get_overstock_risks', status = 'failed'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**overstock / stop-purchasing candidates (0):**'
+E        +  where '**overstock / stop-purchasing candidates (0):**' = <built-in method lower of str object at 0x000002982D8F0510>()
+E        +    where <built-in method lower of str object at 0x000002982D8F0510> = '**Overstock / Stop-Purchasing Candidates (0):**'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+__ test_failed_tool_never_becomes_zero_metric[failed-optimize_purchase_plan] __
+
+tool = 'optimize_purchase_plan', status = 'failed'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**or-tools purchasing plan (none, validated=none):**\\n- ng\xe2n s\xe1ch ph\xe2n b\u1ed5: 0 / 0 vnd (none ms)'
+E        +  where '**or-tools purchasing plan (none, validated=none):**\\n- ng\xe2n s\xe1ch ph\xe2n b\u1ed5: 0 / 0 vnd (none ms)' = <built-in method lower of str object at 0x000002982C993220>()
+E        +    where <built-in method lower of str object at 0x000002982C993220> = '**OR-Tools Purchasing Plan (None, validated=None):**\\n- Ng\xe2n s\xe1ch ph\xe2n b\u1ed5: 0 / 0 VND (None ms)'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+__ test_failed_tool_never_becomes_zero_metric[failed-get_detected_anomalies] __
+
+tool = 'get_detected_anomalies', status = 'failed'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**b\u1ea5t th\u01b0\u1eddng ph\xe1t hi\u1ec7n (0):**'
+E        +  where '**b\u1ea5t th\u01b0\u1eddng ph\xe1t hi\u1ec7n (0):**' = <built-in method lower of str object at 0x000002982CCFA0D0>()
+E        +    where <built-in method lower of str object at 0x000002982CCFA0D0> = '**B\u1ea5t th\u01b0\u1eddng ph\xe1t hi\u1ec7n (0):**'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+_ test_failed_tool_never_becomes_zero_metric[unauthorized-get_stockout_risks] _
+
+tool = 'get_stockout_risks', status = 'unauthorized'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**stockout risks (0 high-risk):**'
+E        +  where '**stockout risks (0 high-risk):**' = <built-in method lower of str object at 0x000002982D7B0390>()
+E        +    where <built-in method lower of str object at 0x000002982D7B0390> = '**Stockout Risks (0 high-risk):**'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+_ test_failed_tool_never_becomes_zero_metric[unauthorized-get_overstock_risks] _
+
+tool = 'get_overstock_risks', status = 'unauthorized'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**overstock / stop-purchasing candidates (0):**'
+E        +  where '**overstock / stop-purchasing candidates (0):**' = <built-in method lower of str object at 0x000002982D7B2C10>()
+E        +    where <built-in method lower of str object at 0x000002982D7B2C10> = '**Overstock / Stop-Purchasing Candidates (0):**'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+_ test_failed_tool_never_becomes_zero_metric[unauthorized-optimize_purchase_plan] _
+
+tool = 'optimize_purchase_plan', status = 'unauthorized'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**or-tools purchasing plan (none, validated=none):**\\n- ng\xe2n s\xe1ch ph\xe2n b\u1ed5: 0 / 0 vnd (none ms)'
+E        +  where '**or-tools purchasing plan (none, validated=none):**\\n- ng\xe2n s\xe1ch ph\xe2n b\u1ed5: 0 / 0 vnd (none ms)' = <built-in method lower of str object at 0x000002982C992010>()
+E        +    where <built-in method lower of str object at 0x000002982C992010> = '**OR-Tools Purchasing Plan (None, validated=None):**\\n- Ng\xe2n s\xe1ch ph\xe2n b\u1ed5: 0 / 0 VND (None ms)'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+_ test_failed_tool_never_becomes_zero_metric[unauthorized-get_detected_anomalies] _
+
+tool = 'get_detected_anomalies', status = 'unauthorized'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**b\u1ea5t th\u01b0\u1eddng ph\xe1t hi\u1ec7n (0):**'
+E        +  where '**b\u1ea5t th\u01b0\u1eddng ph\xe1t hi\u1ec7n (0):**' = <built-in method lower of str object at 0x000002982CAD8C90>()
+E        +    where <built-in method lower of str object at 0x000002982CAD8C90> = '**B\u1ea5t th\u01b0\u1eddng ph\xe1t hi\u1ec7n (0):**'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+__ test_failed_tool_never_becomes_zero_metric[completed-get_stockout_risks] ___
+
+tool = 'get_stockout_risks', status = 'completed'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**stockout risks (0 high-risk):**'
+E        +  where '**stockout risks (0 high-risk):**' = <built-in method lower of str object at 0x000002982D9537B0>()
+E        +    where <built-in method lower of str object at 0x000002982D9537B0> = '**Stockout Risks (0 high-risk):**'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+__ test_failed_tool_never_becomes_zero_metric[completed-get_overstock_risks] __
+
+tool = 'get_overstock_risks', status = 'completed'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**overstock / stop-purchasing candidates (0):**'
+E        +  where '**overstock / stop-purchasing candidates (0):**' = <built-in method lower of str object at 0x000002982D7B0450>()
+E        +    where <built-in method lower of str object at 0x000002982D7B0450> = '**Overstock / Stop-Purchasing Candidates (0):**'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+_ test_failed_tool_never_becomes_zero_metric[completed-optimize_purchase_plan] _
+
+tool = 'optimize_purchase_plan', status = 'completed'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**or-tools purchasing plan (none, validated=none):**\\n- ng\xe2n s\xe1ch ph\xe2n b\u1ed5: 0 / 0 vnd (none ms)'
+E        +  where '**or-tools purchasing plan (none, validated=none):**\\n- ng\xe2n s\xe1ch ph\xe2n b\u1ed5: 0 / 0 vnd (none ms)' = <built-in method lower of str object at 0x000002982C993110>()
+E        +    where <built-in method lower of str object at 0x000002982C993110> = '**OR-Tools Purchasing Plan (None, validated=None):**\\n- Ng\xe2n s\xe1ch ph\xe2n b\u1ed5: 0 / 0 VND (None ms)'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+_ test_failed_tool_never_becomes_zero_metric[completed-get_detected_anomalies] _
+
+tool = 'get_detected_anomalies', status = 'completed'
+
+    @pytest.mark.parametrize("tool", ["get_stockout_risks", "get_overstock_risks", "optimize_purchase_plan",
+                                      "get_detected_anomalies"])
+    @pytest.mark.parametrize("status", ["failed", "unauthorized", "completed"])
+    def test_failed_tool_never_becomes_zero_metric(tool, status):
+        reply = DeterministicFallbackProvider().generate_plan_or_reply("hello", [], [], [
+            {"tool": tool, "status": status, "output": {"error": "Unavailable"}}], "en")
+>       assert "unavailable" in reply["content"].lower()
+E       AssertionError: assert 'unavailable' in '**b\u1ea5t th\u01b0\u1eddng ph\xe1t hi\u1ec7n (0):**'
+E        +  where '**b\u1ea5t th\u01b0\u1eddng ph\xe1t hi\u1ec7n (0):**' = <built-in method lower of str object at 0x000002982CAB4030>()
+E        +    where <built-in method lower of str object at 0x000002982CAB4030> = '**B\u1ea5t th\u01b0\u1eddng ph\xe1t hi\u1ec7n (0):**'.lower
+
+tests\agent\test_copilot_boundaries.py:134: AssertionError
+______________ test_approval_revalidates_proposal_before_writing ______________
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982D851790>
+client = <starlette.testclient.TestClient object at 0x000002982D594950>
+context = ([CurrentUser(id='a5c1af75-cb5c-4ed6-a69a-2be4098a4540', organization_id='65c32f7c-202d-4fe9-8297-074b433b766d', email...ls.retail.Product object at 0x000002982D59E190>, <packages.domain.models.retail.Product object at 0x000002982D59F090>])
+
+    def test_approval_revalidates_proposal_before_writing(db_session, client, context):
+        execution = pending_execution(db_session, context)
+        altered = dict(execution.tool_output_json)
+        altered["items"] = [{**altered["items"][0], "ordered_qty": 999}]
+        execution.tool_output_json = altered
+        db_session.commit()
+>       with pytest.raises(ValueError):
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests\agent\test_copilot_boundaries.py:145: Failed
+____________ test_approval_failure_does_not_commit_purchase_order _____________
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000002982D684450>
+client = <starlette.testclient.TestClient object at 0x000002982D20BE10>
+context = ([CurrentUser(id='34c9e713-1b16-4f61-80fc-005b05822e7e', organization_id='d382dce6-4494-4293-aa89-e80674d6537e', email...ls.retail.Product object at 0x000002982D23D4D0>, <packages.domain.models.retail.Product object at 0x000002982D23CB10>])
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000002982D1CC390>
+
+    def test_approval_failure_does_not_commit_purchase_order(db_session, client, context, monkeypatch):
+        execution = pending_execution(db_session, context)
+    
+        def fail_audit(*args, **kwargs):
+            raise RuntimeError("approval audit unavailable")
+    
+        monkeypatch.setattr("packages.ai_agent.orchestrator.record_audit_log", fail_audit)
+        with pytest.raises(RuntimeError, match="approval audit unavailable"):
+            resolve_copilot_approval(db_session, context[0][0], execution.id, approve=True)
+        db_session.rollback()
+>       assert db_session.scalar(select(func.count()).select_from(PurchaseOrder)) == 0
+E       assert 1 == 0
+E        +  where 1 = scalar(<sqlalchemy.sql.selectable.Select object at 0x000002982D2A0BD0>)
+E        +    where scalar = <sqlalchemy.orm.session.Session object at 0x000002982D684450>.scalar
+E        +    and   <sqlalchemy.sql.selectable.Select object at 0x000002982D2A0BD0> = select_from(PurchaseOrder)
+E        +      where select_from = <sqlalchemy.sql.selectable.Select object at 0x000002982D2A0F90>.select_from
+E        +        where <sqlalchemy.sql.selectable.Select object at 0x000002982D2A0F90> = select(<sqlalchemy.sql.functions.count at 0x2982d2a18d0; count>)
+E        +          where <sqlalchemy.sql.functions.count at 0x2982d2a18d0; count> = <sqlalchemy.sql.functions._FunctionGenerator object at 0x000002982D2A0DD0>()
+E        +            where <sqlalchemy.sql.functions._FunctionGenerator object at 0x000002982D2A0DD0> = func.count
+
+tests\agent\test_copilot_boundaries.py:160: AssertionError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\starlette\testclient.py:37
+  D:\Stocky\.venv\Lib\site-packages\starlette\testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:64
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:64: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("togetherai_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:78
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:78: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("cohere_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:86
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:86: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("ai21labs_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:95
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:95: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("mosaicml_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:125
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:125: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("openai_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:182
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:182: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("anthropic_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:190
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:190: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("palm_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:230
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:230: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("mistral_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:284
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:284: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("provider", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:311
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:311: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("config", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:351
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:351: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("name")
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:361
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:361: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("model", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:372
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:372: PydanticDeprecatedSince20: Pydantic V1 style `@root_validator` validators are deprecated. You should migrate to Pydantic V2 style `@model_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @root_validator(skip_on_failure=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:394
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:394: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("route_type", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:400
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:400: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("limit", pre=True)
+
+.venv\Lib\site-packages\pydantic\_internal\_config.py:295
+  D:\Stocky\.venv\Lib\site-packages\pydantic\_internal\_config.py:295: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    warnings.warn(DEPRECATION_MESSAGE, DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/agent/test_copilot_boundaries.py::test_same_org_other_user_cannot_read_or_extend_conversation[messages]
+FAILED tests/agent/test_copilot_boundaries.py::test_same_org_other_user_cannot_read_or_extend_conversation[chat]
+FAILED tests/agent/test_copilot_boundaries.py::test_same_org_other_user_cannot_read_or_extend_conversation[chat/stream]
+FAILED tests/agent/test_copilot_boundaries.py::test_direct_turn_enforces_conversation_owner
+FAILED tests/agent/test_copilot_boundaries.py::test_other_user_cannot_resolve_pending_action[approve]
+FAILED tests/agent/test_copilot_boundaries.py::test_other_user_cannot_resolve_pending_action[reject]
+FAILED tests/agent/test_copilot_boundaries.py::test_approval_dispatch_rejects_invalid_pending_tools[overrides0]
+FAILED tests/agent/test_copilot_boundaries.py::test_approval_dispatch_rejects_invalid_pending_tools[overrides1]
+FAILED tests/agent/test_copilot_boundaries.py::test_approval_dispatch_rejects_invalid_pending_tools[overrides2]
+FAILED tests/agent/test_copilot_boundaries.py::test_mixed_supplier_draft_is_rejected
+FAILED tests/agent/test_copilot_boundaries.py::test_fallback_draft_uses_one_store_and_supplier
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[failed-get_stockout_risks]
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[failed-get_overstock_risks]
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[failed-optimize_purchase_plan]
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[failed-get_detected_anomalies]
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[unauthorized-get_stockout_risks]
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[unauthorized-get_overstock_risks]
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[unauthorized-optimize_purchase_plan]
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[unauthorized-get_detected_anomalies]
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[completed-get_stockout_risks]
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[completed-get_overstock_risks]
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[completed-optimize_purchase_plan]
+FAILED tests/agent/test_copilot_boundaries.py::test_failed_tool_never_becomes_zero_metric[completed-get_detected_anomalies]
+FAILED tests/agent/test_copilot_boundaries.py::test_approval_revalidates_proposal_before_writing
+FAILED tests/agent/test_copilot_boundaries.py::test_approval_failure_does_not_commit_purchase_order
+25 failed, 17 warnings in 6.68s

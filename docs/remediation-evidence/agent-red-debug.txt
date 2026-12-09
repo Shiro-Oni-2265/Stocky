@@ -1,0 +1,77 @@
+D:\Stocky\.venv\Lib\site-packages\pytest_asyncio\plugin.py:208: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session"
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-8.3.5, pluggy-1.7.0 -- D:\Stocky\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\Stocky
+configfile: pyproject.toml
+plugins: anyio-4.16.0, asyncio-0.24.0
+asyncio: mode=Mode.AUTO, default_loop_scope=None
+collecting ... collected 25 items
+
+Timeout (0:00:30)!
+Thread 0x00005d54 (most recent call first):
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\socket.py", line 294 in accept
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\socket.py", line 645 in socketpair
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\asyncio\proactor_events.py", line 784 in _make_self_pipe
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\asyncio\proactor_events.py", line 639 in __init__
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\asyncio\windows_events.py", line 315 in __init__
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\asyncio\events.py", line 699 in new_event_loop
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\asyncio\events.py", line 810 in new_event_loop
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\asyncio\runners.py", line 137 in _lazy_init
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\asyncio\runners.py", line 59 in __enter__
+  File "D:\Stocky\.venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2620 in run
+  File "D:\Stocky\.venv\Lib\site-packages\anyio\_core\_eventloop.py", line 83 in run
+  File "D:\Stocky\.venv\Lib\site-packages\anyio\from_thread.py", line 639 in run_blocking_portal
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\threading.py", line 982 in run
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\threading.py", line 1045 in _bootstrap_inner
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\threading.py", line 1002 in _bootstrap
+
+Thread 0x000092b8 (most recent call first):
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\threading.py", line 327 in wait
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\concurrent\futures\_base.py", line 451 in result
+  File "D:\Stocky\.venv\Lib\site-packages\anyio\from_thread.py", line 655 in start_blocking_portal
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\contextlib.py", line 137 in __enter__
+  File "C:\Users\Giang\AppData\Local\Programs\Python\Python311\Lib\contextlib.py", line 517 in enter_context
+  File "D:\Stocky\.venv\Lib\site-packages\starlette\testclient.py", line 663 in __enter__
+  File "D:\Stocky\tests\conftest.py", line 40 in client
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\fixtures.py", line 891 in call_fixture_func
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\fixtures.py", line 1140 in pytest_fixture_setup
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_execution.py", line 147 in _multicall
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_manager.py", line 183 in _hookexec
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_caller.py", line 197 in __call__
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\fixtures.py", line 1091 in execute
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\fixtures.py", line 617 in _get_active_fixturedef
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\fixtures.py", line 532 in getfixturevalue
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\fixtures.py", line 697 in _fillfixtures
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\python.py", line 1630 in setup
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\runner.py", line 514 in setup
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\runner.py", line 160 in pytest_runtest_setup
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_execution.py", line 147 in _multicall
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_manager.py", line 183 in _hookexec
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_caller.py", line 197 in __call__
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\runner.py", line 242 in <lambda>
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\runner.py", line 341 in from_call
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\runner.py", line 241 in call_and_report
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\runner.py", line 126 in runtestprotocol
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\runner.py", line 113 in pytest_runtest_protocol
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_execution.py", line 147 in _multicall
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_manager.py", line 183 in _hookexec
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_caller.py", line 197 in __call__
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\main.py", line 362 in pytest_runtestloop
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_execution.py", line 147 in _multicall
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_manager.py", line 183 in _hookexec
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_caller.py", line 197 in __call__
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\main.py", line 337 in _main
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\main.py", line 283 in wrap_session
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\main.py", line 330 in pytest_cmdline_main
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_execution.py", line 147 in _multicall
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_manager.py", line 183 in _hookexec
+  File "D:\Stocky\.venv\Lib\site-packages\pluggy\_caller.py", line 197 in __call__
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\config\__init__.py", line 175 in main
+  File "D:\Stocky\.venv\Lib\site-packages\_pytest\config\__init__.py", line 201 in console_main
+  File "D:\Stocky\.venv\Lib\site-packages\pytest\__main__.py", line 9 in <module>
+  File "<frozen runpy>", line 88 in _run_code
+  File "<frozen runpy>", line 198 in _run_module_as_main

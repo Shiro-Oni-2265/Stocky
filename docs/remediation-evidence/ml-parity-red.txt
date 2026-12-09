@@ -1,0 +1,45 @@
+.F                                                                       [100%]
+================================== FAILURES ===================================
+_ test_training_features_ignore_all_future_sales_fields_and_match_inference[0.0] _
+
+observed_price = 0.0
+
+    @pytest.mark.parametrize("observed_price", [15000.0, 0.0])
+    def test_training_features_ignore_all_future_sales_fields_and_match_inference(observed_price):
+        sales, meta = _make_synthetic_panel(90, False, False)
+        sales["unit_price"] = observed_price
+        origin = date(2026, 2, 15)
+        meta["S1"]["store_code_idx"] = 7
+        # A schedule explicitly supplied by the caller is known at origin.
+        promos = [(origin + timedelta(days=2), origin + timedelta(days=3), "P_STEADY", "S1")]
+        train = build_training_frame(sales, meta, set(), promos, [origin], 7)
+        mutated = sales.copy()
+        future = mutated["sales_date"] > origin
+        mutated.loc[future, "quantity"] = 99999.0
+        mutated.loc[future, "unit_price"] = 999999.0
+        mutated.loc[future, "on_promotion"] = ~mutated.loc[future, "on_promotion"]
+        mutated.loc[future, "was_stockout"] = True
+        other = build_training_frame(mutated, meta, set(), promos, [origin], 7)
+        pd.testing.assert_frame_equal(train[FEATURE_COLUMNS], other[FEATURE_COLUMNS])
+        inference = build_inference_frame(sales, [("S1", "P_STEADY")], meta, set(), promos, origin, 7)
+>       pd.testing.assert_frame_equal(train[FEATURE_COLUMNS], inference[FEATURE_COLUMNS])
+
+tests\ml\test_forecasting.py:35: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+testing.pyx:55: in pandas._libs.testing.assert_almost_equal
+    ???
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+>   ???
+E   AssertionError: DataFrame.iloc[:, 24] (column name="price_ratio_to_28d") are different
+E   
+E   DataFrame.iloc[:, 24] (column name="price_ratio_to_28d") values are different (100.0 %)
+E   [index]: [0, 1, 2, 3, 4, 5, 6]
+E   [left]:  [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+E   [right]: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+E   At positional index 0, first diff: 1.0 != 0.0
+
+testing.pyx:173: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/ml/test_forecasting.py::test_training_features_ignore_all_future_sales_fields_and_match_inference[0.0]
+1 failed, 1 passed, 4 deselected, 17 warnings in 3.22s

@@ -1,0 +1,122 @@
+D:\Stocky\.venv\Lib\site-packages\pytest_asyncio\plugin.py:208: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture caching scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to function scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session"
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+F                                                                        [100%]
+================================== FAILURES ===================================
+____ test_api_replay_excludes_later_forecasts_and_discloses_current_stock _____
+
+db_session = <sqlalchemy.orm.session.Session object at 0x000001D5B6EB8090>
+
+    def test_api_replay_excludes_later_forecasts_and_discloses_current_stock(db_session):
+        from datetime import UTC, date, datetime, timedelta
+    
+        from apps.api.routers.optimization import SimulationRunRequest, execute_simulation_for_org
+        from packages.domain.models import Forecast, InventorySnapshot, Organization, Product, SalesDaily, Store
+    
+        db = db_session
+        org = Organization(name="Simulation", slug="simulation")
+        db.add(org)
+        db.flush()
+        store = Store(organization_id=org.id, code="S", name="Store")
+        product = Product(organization_id=org.id, sku="A", name="A",
+                          purchasing_cost=Decimal("2"), selling_price=Decimal("3"))
+        db.add_all([store, product])
+        db.flush()
+        db.add(InventorySnapshot(organization_id=org.id, store_id=store.id,
+                                 product_id=product.id, on_hand_qty=0))
+        for offset in range(14):
+            db.add(SalesDaily(organization_id=org.id, store_id=store.id, product_id=product.id,
+                              sales_date=date(2026, 1, 1) + timedelta(days=offset),
+                              quantity=1, unit_price=Decimal("3"), revenue=Decimal("3")))
+        db.flush()
+        req = SimulationRunRequest(horizon_days=7)
+        before = execute_simulation_for_org(db, org.id, req, persist=False)
+        # This forecast was made after the replay window and must not improve its policies.
+        db.add(Forecast(organization_id=org.id, store_id=store.id, product_id=product.id,
+                        origin_date=date(2026, 2, 1), target_date=date(2026, 2, 2),
+                        created_at=datetime(2026, 2, 1, tzinfo=UTC), horizon_day=1,
+                        p10=500, p50=1000, p90=2000))
+        db.flush()
+        after = execute_simulation_for_org(db, org.id, req, persist=False)
+>       assert before["summary_table"] == after["summary_table"]
+E       AssertionError: assert [{'average_in...e': 0.0, ...}] == [{'average_in...': 12.0, ...}]
+E         
+E         At index 3 diff: {'policy': 'stocky_ml_rop', 'stockout_rate': 0.4286, 'fill_rate': 0.5714, 'service_level': 0.5714, 'days_with_stockout': 3, 'total_demand_units': 7, 'total_sold_units': 4, 'lost_sales_units': 3, 'waste_units': 0, 'average_inventory_units': 4.29, 'total_purchasing_cost': 20.0, 'inventory_holding_cost': 0.04, 'waste_cost': 0.0, 'lost_sales_margin_cost': 3.0, 'total_operational_cost': 11.04, 'estimated_revenue': 12.0, 'estimated_gross_profit': 3.96} != {'policy': 'stocky_ml_rop', 'stockout_rate': 0.4286, 'fill_rate': 0.5714, 'service_level': 0.5714, 'days_...
+E         
+E         ...Full output truncated (2 lines hidden), use '-vv' to show
+
+tests\simulation\test_simulator.py:204: AssertionError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\starlette\testclient.py:37
+  D:\Stocky\.venv\Lib\site-packages\starlette\testclient.py:37: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:64
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:64: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("togetherai_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:78
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:78: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("cohere_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:86
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:86: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("ai21labs_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:95
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:95: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("mosaicml_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:125
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:125: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("openai_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:182
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:182: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("anthropic_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:190
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:190: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("palm_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:230
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:230: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("mistral_api_key", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:284
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:284: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("provider", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:311
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:311: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("config", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:351
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:351: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("name")
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:361
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:361: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("model", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:372
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:372: PydanticDeprecatedSince20: Pydantic V1 style `@root_validator` validators are deprecated. You should migrate to Pydantic V2 style `@model_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @root_validator(skip_on_failure=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:394
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:394: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("route_type", pre=True)
+
+.venv\Lib\site-packages\mlflow\gateway\config.py:400
+  D:\Stocky\.venv\Lib\site-packages\mlflow\gateway\config.py:400: PydanticDeprecatedSince20: Pydantic V1 style `@validator` validators are deprecated. You should migrate to Pydantic V2 style `@field_validator` validators, see the migration guide for more details. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    @validator("limit", pre=True)
+
+.venv\Lib\site-packages\pydantic\_internal\_config.py:295
+  D:\Stocky\.venv\Lib\site-packages\pydantic\_internal\_config.py:295: PydanticDeprecatedSince20: Support for class-based `config` is deprecated, use ConfigDict instead. Deprecated in Pydantic V2.0 to be removed in V3.0. See Pydantic V2 Migration Guide at https://errors.pydantic.dev/2.10/migration/
+    warnings.warn(DEPRECATION_MESSAGE, DeprecationWarning)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/simulation/test_simulator.py::test_api_replay_excludes_later_forecasts_and_discloses_current_stock
+1 failed, 17 warnings in 5.12s

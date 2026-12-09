@@ -1,0 +1,42 @@
+{
+  "generated_at_utc": "2026-12-09T02:45:52.074717+00:00",
+  "hardware": {
+    "platform": "Windows-10-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "python": "3.11.9"
+  },
+  "optimization_100_skus": {
+    "runs": 5,
+    "p50_ms": 4027.87,
+    "max_ms": 4164.32,
+    "all_hard_constraints_valid": true,
+    "target_under_5000ms_met": true
+  },
+  "api_latencies_ms": {
+    "/api/v1/health": {
+      "p50_ms": 3.41,
+      "p95_ms": 4.71,
+      "max_ms": 4.86
+    },
+    "/api/v1/products?page_size=50": {
+      "p50_ms": 13.19,
+      "p95_ms": 29.87,
+      "max_ms": 33.67
+    },
+    "/api/v1/inventory/intelligence": {
+      "p50_ms": 132.52,
+      "p95_ms": 271.58,
+      "max_ms": 278.27
+    },
+    "/api/v1/dashboard/executive": {
+      "p50_ms": 366.22,
+      "p95_ms": 439.46,
+      "max_ms": 456.99
+    },
+    "/api/v1/forecasts?horizon_days=14": {
+      "p50_ms": 55.13,
+      "p95_ms": 63.29,
+      "max_ms": 64.17
+    }
+  }
+}

@@ -1,0 +1,103 @@
+FFF                                                                      [100%]
+================================== FAILURES ===================================
+__________ test_rejected_model_cannot_generate_operational_forecasts __________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000018B7FF7F410>
+
+    def test_rejected_model_cannot_generate_operational_forecasts(monkeypatch):
+        monkeypatch.setattr(forecasting, "_load_forecasting_inputs", lambda *args: (None,) * 6)
+        monkeypatch.setattr(forecasting, "run_rolling_origin_experiment", lambda **kwargs: {})
+        rejected = SimpleNamespace(id="rejected", version="test", status="rejected_validation",
+                                   is_active=False, metrics_json={}, baseline_comparison_json={})
+        monkeypatch.setattr(forecasting, "register_and_log_model", lambda **kwargs: rejected)
+    
+        def forbidden_generate(**kwargs):
+            pytest.fail("Rejected model generated operational forecasts")
+    
+        monkeypatch.setattr(forecasting, "_generate_and_store_forecasts", forbidden_generate)
+>       result = forecasting.train_and_generate_for_org(None, "ORG")
+
+tests\ml\test_forecasting_boundaries.py:21: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+apps\api\routers\forecasting.py:138: in train_and_generate_for_org
+    fc_count = _generate_and_store_forecasts(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+kwargs = {'db': None, 'horizon_days': 28, 'model_version': namespace(id='rejected', version='test', status='rejected_validation', is_active=False, metrics_json={}, baseline_comparison_json={}), 'organization_id': 'ORG'}
+
+    def forbidden_generate(**kwargs):
+>       pytest.fail("Rejected model generated operational forecasts")
+E       Failed: Rejected model generated operational forecasts
+
+tests\ml\test_forecasting_boundaries.py:18: Failed
+_ test_generation_rejects_foreign_scope_before_loading_artifact[FOREIGN-None] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000018B7E89E390>
+store_id = 'FOREIGN', product_id = None
+
+    @pytest.mark.parametrize("store_id,product_id", [("FOREIGN", None), (None, "FOREIGN")])
+    def test_generation_rejects_foreign_scope_before_loading_artifact(monkeypatch, store_id, product_id):
+        monkeypatch.setattr(forecasting, "_load_forecasting_inputs", lambda *args: (
+            pd.DataFrame(), {}, set(), [], {"OWN_STORE": (0, "S1")}, [SimpleNamespace(id="OWN_PRODUCT")],
+        ))
+    
+        def forbidden_load(*args):
+            pytest.fail("Foreign tenant scope reached artifact load")
+    
+        monkeypatch.setattr(forecasting.LightGBMQuantileForecaster, "load", forbidden_load)
+        with pytest.raises(HTTPException) as exc:
+>           forecasting._generate_and_store_forecasts(
+                None, "ORG", SimpleNamespace(artifact_path="unused"), store_id=store_id, product_id=product_id,
+            )
+
+tests\ml\test_forecasting_boundaries.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+apps\api\routers\forecasting.py:164: in _generate_and_store_forecasts
+    forecaster = LightGBMQuantileForecaster.load(model_version.artifact_path)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = ('unused',)
+
+    def forbidden_load(*args):
+>       pytest.fail("Foreign tenant scope reached artifact load")
+E       Failed: Foreign tenant scope reached artifact load
+
+tests\ml\test_forecasting_boundaries.py:32: Failed
+_ test_generation_rejects_foreign_scope_before_loading_artifact[None-FOREIGN] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000018B7FF27850>
+store_id = None, product_id = 'FOREIGN'
+
+    @pytest.mark.parametrize("store_id,product_id", [("FOREIGN", None), (None, "FOREIGN")])
+    def test_generation_rejects_foreign_scope_before_loading_artifact(monkeypatch, store_id, product_id):
+        monkeypatch.setattr(forecasting, "_load_forecasting_inputs", lambda *args: (
+            pd.DataFrame(), {}, set(), [], {"OWN_STORE": (0, "S1")}, [SimpleNamespace(id="OWN_PRODUCT")],
+        ))
+    
+        def forbidden_load(*args):
+            pytest.fail("Foreign tenant scope reached artifact load")
+    
+        monkeypatch.setattr(forecasting.LightGBMQuantileForecaster, "load", forbidden_load)
+        with pytest.raises(HTTPException) as exc:
+>           forecasting._generate_and_store_forecasts(
+                None, "ORG", SimpleNamespace(artifact_path="unused"), store_id=store_id, product_id=product_id,
+            )
+
+tests\ml\test_forecasting_boundaries.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+apps\api\routers\forecasting.py:164: in _generate_and_store_forecasts
+    forecaster = LightGBMQuantileForecaster.load(model_version.artifact_path)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+args = ('unused',)
+
+    def forbidden_load(*args):
+>       pytest.fail("Foreign tenant scope reached artifact load")
+E       Failed: Foreign tenant scope reached artifact load
+
+tests\ml\test_forecasting_boundaries.py:32: Failed
+=========================== short test summary info ===========================
+FAILED tests/ml/test_forecasting_boundaries.py::test_rejected_model_cannot_generate_operational_forecasts
+FAILED tests/ml/test_forecasting_boundaries.py::test_generation_rejects_foreign_scope_before_loading_artifact[FOREIGN-None]
+FAILED tests/ml/test_forecasting_boundaries.py::test_generation_rejects_foreign_scope_before_loading_artifact[None-FOREIGN]
+3 failed, 17 warnings in 2.96s

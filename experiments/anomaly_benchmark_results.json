@@ -1,0 +1,33 @@
+{
+  "evaluation_type": "controlled_synthetic_injection",
+  "limitation_note": "Evaluated on controlled synthetic anomalies because labeled retail theft/fraud ground truth is unavailable.",
+  "injected_count": 10,
+  "detectors": {
+    "rule_based_iqr": {
+      "true_positives": 10,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "robust_mad_zscore": {
+      "true_positives": 10,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    },
+    "isolation_forest": {
+      "true_positives": 10,
+      "false_positives": 0,
+      "false_negatives": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0
+    }
+  },
+  "selected_default_strategy": "rule_based_iqr",
+  "generated_at_utc": "2026-12-09T02:44:42.663736+00:00"
+}

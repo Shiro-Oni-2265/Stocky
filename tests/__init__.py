@@ -1,0 +1,1 @@
+"""Stocky test suite."""

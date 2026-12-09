@@ -1,0 +1,44 @@
+
+> stocky-web@0.1.0 build
+> next build
+
+   ▲ Next.js 15.5.29
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 2.6s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/19) ...
+   Generating static pages (4/19) 
+   Generating static pages (9/19) 
+   Generating static pages (14/19) 
+ ✓ Generating static pages (19/19)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                 Size  First Load JS
+┌ ○ /                                    5.64 kB         231 kB
+├ ○ /_not-found                             1 kB         104 kB
+├ ○ /anomalies                           4.42 kB         116 kB
+├ ○ /copilot                             5.72 kB         108 kB
+├ ○ /data                                4.71 kB         116 kB
+├ ○ /forecasting                         9.47 kB         236 kB
+├ ○ /inventory                           4.65 kB         116 kB
+├ ○ /login                               4.41 kB         116 kB
+├ ○ /models                              4.34 kB         116 kB
+├ ○ /onboarding                          4.82 kB         117 kB
+├ ○ /products                            5.99 kB         227 kB
+├ ○ /purchase-orders                     4.89 kB         117 kB
+├ ○ /purchasing                          5.41 kB         117 kB
+├ ○ /reports                             4.67 kB         116 kB
+├ ○ /scenarios                           4.61 kB         116 kB
+├ ○ /settings                            4.36 kB         116 kB
+└ ○ /simulator                            7.5 kB         229 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/255-d1a5c4d6b601e986.js       46.3 kB
+  ├ chunks/4bd1b696-409494caf8c83275.js  54.2 kB
+  └ other shared chunks (total)          2.05 kB
+
+
+○  (Static)  prerendered as static content
+

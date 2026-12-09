@@ -1,0 +1,3 @@
+sku,name,category_code,supplier_code,selling_price,purchasing_cost,lead_time_days,min_order_qty,order_pack_size,reorder_threshold,storage_requirement,is_perishable,shelf_life_days
+SKU-BEV-001,Tra Xanh Khong Do 500ml,BEV,SUP-VN-01,12000,8200,3,24,24,48,ambient,false,365
+SKU-DAIRY-001,Sua Tuoi Tiet Trung 1L,DAIRY,SUP-VN-02,38000,28500,2,12,12,24,chilled,true,14

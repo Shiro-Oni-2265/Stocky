@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Databases & Runtime Artifacts
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+artifacts/
+mlruns/
+mlartifacts/
+*.joblib
+*.pkl
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Datasets (raw Kaggle M5 CSVs excluded; templates & README kept)
+datasets/m5/*.csv
+datasets/m5/*.zip
+datasets/uploads/
+
+# Node / Next.js
+apps/web/node_modules/
+apps/web/.next/
+apps/web/out/
+apps/web/playwright-report/
+apps/web/test-results/
+node_modules/
+npm-debug.log*
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+logs/
+*.log

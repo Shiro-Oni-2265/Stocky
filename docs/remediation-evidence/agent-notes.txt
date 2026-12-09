@@ -1,0 +1,37 @@
+Copilot remediation evidence (2026-12-09)
+
+Root causes and changes:
+- Conversation list was user-scoped, but detail and turn access were organization-only.
+  Added both organization and owner checks before disclosure or writes; streaming now returns 404 consistently.
+- Approval dispatch accepted every pending execution and did not check its owner or tool type.
+  Enforce execution and conversation ownership, permitted PO tool, approval flags, and regenerate/match the proposal before writing.
+- PO creation committed separately from approval and audit. Added optional commit=False to create_draft_purchase_order;
+  approval now commits PO, execution, and audit together. A conditional pending-status UPDATE prevents stale/replayed consumption.
+- Failed tools were summarized using numeric defaults. Failed/unauthorized/error outputs now say data unavailable;
+  returned tool error payloads are recorded with failed execution status.
+- Deterministic draft routing combined recommended items from different stores and suppliers.
+  Optimization tool now includes supplier_id; fallback selects the complete first positive recommendation's store/supplier group.
+  No presentation truncation is applied before proposal construction. The draft tool rejects mixed suppliers
+  (including None vs assigned), tenant-invalid suppliers, and exact Decimal totals below the supplier minimum.
+  Existing maximum 30-item input validation rejects larger complete groups rather than silently dropping items.
+- Copilot budget_limit and budget_per_cycle inputs now match Numeric(14,2) precision constraints before downstream calls.
+
+RED: .venv\Scripts\python.exe -m pytest tests/agent/test_copilot_boundaries.py -q
+agent-red.txt: 25 failed, demonstrating original boundary, grounding, proposal, and atomicity failures.
+Additional RED: -k stale (agent-replay-red.txt): 1 failed, 25 deselected.
+GREEN: .venv\Scripts\python.exe -m pytest tests/agent -q
+agent-green.txt: 36 passed, 17 warnings in 21.99s (latest complete focused run).
+Supplier-group RED: agent-supplier-red.txt: 2 failed, 2 passed; 13-line group was truncated, and
+24.68 total incorrectly passed a 24.69 minimum. Exact equality and above-minimum controls passed.
+Money-schema RED: agent-money-red.txt: 4 failed; subcent and overflow budgets were accepted by both tool schemas.
+Lint: .venv\Scripts\python.exe -m ruff check packages/ai_agent apps/api/routers/copilot.py tests/agent packages/inventory/purchasing.py
+agent-ruff.txt: All checks passed!
+
+Test execution required sandbox escalation because Windows asyncio socketpair creation blocked in restricted networking.
+agent-red-debug.txt preserves the diagnostic stack from the canceled sandbox run; authoritative RED/GREEN logs are above.
+Warnings are existing dependency deprecations (MLflow/Pydantic/Starlette and pytest asyncio configuration).
+
+Limits: verified SQLite and deterministic fallback, including provider failure fallback through existing tests;
+no live external LLM provider or PostgreSQL concurrency benchmark was run. Stale-session approval replay and rollback
+after injected approval-audit failure are directly covered. No purchase orders are finalized or sent by these changes;
+explicit authorized approval creates a draft. No new technologies or commits.
