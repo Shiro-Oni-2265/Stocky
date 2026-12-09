@@ -6,6 +6,8 @@
 
 **Predict demand. Optimize inventory. Make smarter decisions.**
 
+**Language:** **English** | [🇻🇳 Tiếng Việt](README.vi.md)
+
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square&logo=fastapi&logoColor=white)](apps/api/main.py)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=nextdotjs&logoColor=white)](apps/web/package.json)
@@ -16,7 +18,7 @@
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=flat-square&logo=docker&logoColor=white)](docker-compose.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald?style=flat-square)](LICENSE)
 
-[Architecture](#-system-architecture) • [Screenshots](#-product-screenshots) • [Quick Start](#-quick-start) • [Evaluation](#-measured-evaluation-results) • [Evidence Matrix](#-capability-to-evidence-matrix) • [Documentation](#-documentation-index)
+[Architecture](#system-architecture) • [Screenshots](#product-screenshots) • [Quick Start](#quick-start) • [Evaluation](#measured-evaluation-results) • [Evidence Matrix](#capability-to-evidence-matrix) • [Documentation](#documentation-index)
 
 </div>
 
