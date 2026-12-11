@@ -20,8 +20,10 @@ class Settings(BaseSettings):
     jwt_secret: str = "dev-only-insecure-secret-change-in-production-32chars"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 720
+    refresh_token_expire_days: int = 14
+    refresh_cookie_name: str = "stocky_refresh_token"
     enable_demo_auth: bool = True
-    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3010,http://127.0.0.1:3010"
 
     artifact_dir: str = "./artifacts"
     mlflow_tracking_uri: str = "./mlruns"

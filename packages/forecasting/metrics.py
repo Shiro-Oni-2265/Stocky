@@ -1,3 +1,5 @@
+from typing import Any
+
 import numpy as np
 import pandas as pd
 
@@ -121,3 +123,86 @@ def compute_segmented_metrics(
                 grp, naive_scale=naive_scale, naive_mse_scale=naive_mse_scale
             )
     return segments
+
+
+def compute_wrmsse(
+    train_sales_df: pd.DataFrame,
+    eval_df: pd.DataFrame,
+    products_meta: dict[str, dict] | None = None,
+) -> dict[str, Any]:
+    """Computes M5-style hierarchical Weighted RMSSE across Total, Store, Category, and SKU-Store levels.
+
+    Each series is weighted by its last-28-day training dollar volume and scaled by in-sample
+    first-difference MSE computed starting from its first non-zero active sale day.
+    """
+    if train_sales_df.empty or eval_df.empty:
+        return {"wrmsse": 0.0, "levels": {}}
+
+    meta = products_meta or {}
+    tr = train_sales_df.copy()
+    tr["sales_date"] = pd.to_datetime(tr["sales_date"]).dt.date
+    tr["quantity"] = tr["quantity"].astype(float)
+    tr["unit_price"] = tr["unit_price"].astype(float) if "unit_price" in tr.columns else 1.0
+    tr["revenue"] = tr["quantity"] * tr["unit_price"]
+    if "category_name" not in tr.columns:
+        tr["category_name"] = tr["product_id"].map(lambda pid: meta.get(pid, {}).get("category_name", "General"))
+
+    ev = eval_df.copy()
+    if "category_name" not in ev.columns:
+        ev["category_name"] = ev["product_id"].map(lambda pid: meta.get(pid, {}).get("category_name", "General"))
+    ev_date_cols = [c for c in ("origin_date", "target_date") if c in ev.columns]
+    if not ev_date_cols:
+        return {"wrmsse": 0.0, "levels": {}}
+
+    max_tr_date = tr["sales_date"].max()
+    rev_cutoff = pd.Timestamp(max_tr_date).date() - pd.Timedelta(days=27)
+    tr_recent = tr[tr["sales_date"] >= rev_cutoff]
+
+    levels_spec: list[tuple[str, list[str]]] = [
+        ("total", []),
+        ("store", ["store_id"]),
+        ("category", ["category_name"]),
+        ("sku_store", ["store_id", "product_id"]),
+    ]
+
+    level_scores: dict[str, float] = {}
+    for level_name, keys in levels_spec:
+        tr_agg = tr.groupby(keys + ["sales_date"], as_index=False)["quantity"].sum() if keys else tr.groupby(["sales_date"], as_index=False)["quantity"].sum()
+        ev_agg = ev.groupby(keys + ev_date_cols, as_index=False)[["y", "p50"]].sum() if keys else ev.groupby(ev_date_cols, as_index=False)[["y", "p50"]].sum()
+
+        if keys:
+            w_df = tr_recent.groupby(keys, as_index=False)["revenue"].sum()
+            weights_map = {tuple(getattr(r, k) for k in keys): float(r.revenue) for r in w_df.itertuples(index=False)}
+        else:
+            weights_map = {(): float(tr_recent["revenue"].sum())}
+
+        total_w = sum(weights_map.values())
+        series_groups_tr = {(): tr_agg.sort_values("sales_date")} if not keys else {
+            (k if isinstance(k, tuple) else (k,)): g.sort_values("sales_date")
+            for k, g in tr_agg.groupby(keys, sort=False)
+        }
+        series_groups_ev = {(): ev_agg} if not keys else {
+            (k if isinstance(k, tuple) else (k,)): g
+            for k, g in ev_agg.groupby(keys, sort=False)
+        }
+
+        weighted_sum = 0.0
+        n_groups = max(1, len(series_groups_ev))
+        for g_key, g_ev in series_groups_ev.items():
+            g_tr = series_groups_tr.get(g_key)
+            scale = 1.0
+            if g_tr is not None and not g_tr.empty:
+                q_arr = g_tr["quantity"].to_numpy(dtype=float)
+                nz = np.flatnonzero(q_arr > 0)
+                active = q_arr[nz[0]:] if len(nz) > 0 else q_arr
+                if len(active) > 1:
+                    scale = max(1e-4, float(np.mean(np.diff(active) ** 2)))
+            mse = float(np.mean((g_ev["y"].to_numpy(dtype=float) - g_ev["p50"].to_numpy(dtype=float)) ** 2))
+            rmsse_i = float(np.sqrt(mse / scale))
+            w_i = (weights_map.get(g_key, 0.0) / total_w) if total_w > 1e-9 else (1.0 / n_groups)
+            weighted_sum += w_i * rmsse_i
+
+        level_scores[level_name] = round(weighted_sum, 4)
+
+    overall = float(np.mean(list(level_scores.values()))) if level_scores else 0.0
+    return {"wrmsse": round(overall, 4), "levels": level_scores}

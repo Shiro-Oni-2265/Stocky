@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from packages.domain.audit import record_audit_log
@@ -12,6 +13,7 @@ from packages.domain.models import (
     InventoryBatch,
     InventoryMovement,
     InventorySnapshot,
+    Organization,
     Product,
     PurchaseOrder,
     PurchaseOrderItem,
@@ -30,6 +32,22 @@ def _recompute_po_total(po: PurchaseOrder) -> Decimal:
     return po.total_amount
 
 
+def _next_po_number(db: Session, organization_id: str) -> str:
+    prefix = f"PO-{date.today().strftime('%Y%m')}-"
+    existing_nums = db.scalars(
+        select(PurchaseOrder.po_number).where(
+            PurchaseOrder.organization_id == organization_id,
+            PurchaseOrder.po_number.like(f"{prefix}%"),
+        )
+    ).all()
+    max_seq = 0
+    for num in existing_nums:
+        suffix = num[len(prefix):]
+        if suffix.isdigit():
+            max_seq = max(max_seq, int(suffix))
+    return f"{prefix}{max_seq + 1:04d}"
+
+
 def create_draft_purchase_order(
     db: Session,
     organization_id: str,
@@ -41,20 +59,26 @@ def create_draft_purchase_order(
     source_optimization_run_id: str | None = None,
     commit: bool = True,
 ) -> PurchaseOrder:
+    # Serialize PO number sequence allocation per organization on PostgreSQL.
+    db.scalar(
+        select(Organization).where(Organization.id == organization_id).with_for_update()
+    )
     store = db.get(Store, store_id)
     if not store or store.organization_id != organization_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Store not found.")
     if supplier_id:
-        supplier = db.scalar(select(Supplier).where(
-            Supplier.id == supplier_id, Supplier.organization_id == organization_id,
-        ))
+        supplier = db.scalar(
+            select(Supplier).where(
+                Supplier.id == supplier_id,
+                Supplier.organization_id == organization_id,
+            )
+        )
         if supplier is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supplier not found.")
     if not items_payload:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Purchase order must contain at least one item.")
 
-    existing_count = db.query(PurchaseOrder).filter(PurchaseOrder.organization_id == organization_id).count()
-    po_number = f"PO-{date.today().strftime('%Y%m')}-{existing_count + 1:04d}"
+    po_number = _next_po_number(db, organization_id)
 
     max_lt = 2
     po = PurchaseOrder(
@@ -118,8 +142,12 @@ def transition_po_status(
     user_id: str,
     notes: str | None = None,
 ) -> PurchaseOrder:
-    po = db.get(PurchaseOrder, po_id)
-    if not po or po.organization_id != organization_id:
+    po = db.scalar(
+        select(PurchaseOrder)
+        .where(PurchaseOrder.id == po_id, PurchaseOrder.organization_id == organization_id)
+        .with_for_update()
+    )
+    if not po:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase order not found.")
 
     allowed_transitions = {
@@ -139,19 +167,21 @@ def transition_po_status(
     if notes:
         po.notes = notes
 
+    locked_items = sorted(po.items, key=lambda it: it.product_id)
     if target_status == "approved":
         po.approved_by = user_id
         po.approved_at = utc_now()
     elif target_status == "ordered":
         po.ordered_at = utc_now()
-        # Increase incoming_qty on inventory snapshots
-        for item in po.items:
+        for item in locked_items:
             snap = db.scalar(
-                select(InventorySnapshot).where(
+                select(InventorySnapshot)
+                .where(
                     InventorySnapshot.organization_id == organization_id,
                     InventorySnapshot.store_id == po.store_id,
                     InventorySnapshot.product_id == item.product_id,
                 )
+                .with_for_update()
             )
             if not snap:
                 snap = InventorySnapshot(
@@ -166,13 +196,15 @@ def transition_po_status(
             else:
                 snap.incoming_qty += item.ordered_qty
     elif target_status == "cancelled" and old_status == "ordered":
-        for item in po.items:
+        for item in locked_items:
             snap = db.scalar(
-                select(InventorySnapshot).where(
+                select(InventorySnapshot)
+                .where(
                     InventorySnapshot.organization_id == organization_id,
                     InventorySnapshot.store_id == po.store_id,
                     InventorySnapshot.product_id == item.product_id,
                 )
+                .with_for_update()
             )
             if snap:
                 remaining = max(0, item.ordered_qty - item.received_qty)
@@ -201,12 +233,16 @@ def receive_purchase_order(
     user_id: str,
     notes: str | None = None,
 ) -> tuple[PurchaseOrder, bool]:
-    """Transaction-safe PO receiving with duplicate idempotency protection and FEFO batch creation.
+    """Transaction-safe PO receiving with row-level locks, duplicate idempotency protection, and FEFO batch creation.
 
     Returns `(po, was_duplicate_idempotent_replay)`.
     """
-    po = db.get(PurchaseOrder, po_id)
-    if not po or po.organization_id != organization_id:
+    po = db.scalar(
+        select(PurchaseOrder)
+        .where(PurchaseOrder.id == po_id, PurchaseOrder.organization_id == organization_id)
+        .with_for_update()
+    )
+    if not po:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase order not found.")
 
     existing_receipt = db.scalar(
@@ -224,11 +260,17 @@ def receive_purchase_order(
             detail=f"Cannot receive PO in status '{po.status}'. Must be approved, ordered, or partially_received.",
         )
 
-    items_by_pid = {it.product_id: it for it in po.items}
+    po_items = db.scalars(
+        select(PurchaseOrderItem)
+        .where(PurchaseOrderItem.purchase_order_id == po.id)
+        .order_by(PurchaseOrderItem.product_id.asc())
+        .with_for_update()
+    ).all()
+    items_by_pid = {it.product_id: it for it in po_items}
     was_ordered_before = po.ordered_at is not None
 
     received_summary: list[dict[str, Any]] = []
-    for line in lines:
+    for line in sorted(lines, key=lambda ln: ln["product_id"]):
         pid = line["product_id"]
         qty_rec = int(line["received_qty"])
         if qty_rec <= 0:
@@ -245,11 +287,13 @@ def receive_purchase_order(
 
         item.received_qty += qty_rec
         snap = db.scalar(
-            select(InventorySnapshot).where(
+            select(InventorySnapshot)
+            .where(
                 InventorySnapshot.organization_id == organization_id,
                 InventorySnapshot.store_id == po.store_id,
                 InventorySnapshot.product_id == pid,
             )
+            .with_for_update()
         )
         if not snap:
             snap = InventorySnapshot(
@@ -304,7 +348,7 @@ def receive_purchase_order(
     if not received_summary:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No positive received quantities provided.")
 
-    all_done = all(it.received_qty >= it.ordered_qty for it in po.items)
+    all_done = all(it.received_qty >= it.ordered_qty for it in po_items)
     po.status = "received" if all_done else "partially_received"
 
     db.add(
@@ -326,6 +370,18 @@ def receive_purchase_order(
         entity_id=po.id,
         details={"idempotency_key": idempotency_key, "items": received_summary, "status": po.status},
     )
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing_po = db.get(PurchaseOrder, po_id)
+        if existing_po and db.scalar(
+            select(PurchaseOrderReceipt).where(
+                PurchaseOrderReceipt.purchase_order_id == po_id,
+                PurchaseOrderReceipt.idempotency_key == idempotency_key,
+            )
+        ):
+            return existing_po, True
+        raise
     db.refresh(po)
     return po, False

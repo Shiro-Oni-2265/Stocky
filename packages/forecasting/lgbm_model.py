@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 
+from packages.forecasting.conformal import apply_cqr_offsets, compute_cqr_offsets
 from packages.forecasting.fallbacks import apply_forecast_fallbacks, enforce_quantile_coherence
 from packages.forecasting.features import FEATURE_COLUMNS
 
@@ -18,11 +19,15 @@ class LightGBMQuantileForecaster:
     learning_rate: float = 0.05
     num_leaves: int = 31
     min_child_samples: int = 15
+    subsample: float = 0.85
+    colsample_bytree: float = 0.85
+    use_conformal_calibration: bool = True
     feature_cols: list[str] = field(default_factory=lambda: list(FEATURE_COLUMNS))
     models: dict[str, lgb.LGBMRegressor] = field(default_factory=dict)
     feature_medians: dict[str, float] = field(default_factory=dict)
     category_medians: dict[int, float] = field(default_factory=dict)
     global_median: float = 4.0
+    conformal_offsets: dict[str, float] = field(default_factory=dict)
 
     def fit(self, train_df: pd.DataFrame, val_df: pd.DataFrame | None = None) -> dict[str, Any]:
         if train_df.empty:
@@ -42,6 +47,8 @@ class LightGBMQuantileForecaster:
         self.global_median = float(np.median(y_train)) if len(y_train) > 0 else 4.0
 
         eval_set = None
+        X_val = None
+        y_val = None
         if val_df is not None and not val_df.empty:
             X_val = val_df[self.feature_cols].astype(float).fillna(self.feature_medians)
             y_val = np.maximum(0.0, val_df["y"].to_numpy(dtype=float))
@@ -56,8 +63,8 @@ class LightGBMQuantileForecaster:
                 learning_rate=self.learning_rate,
                 num_leaves=self.num_leaves,
                 min_child_samples=self.min_child_samples,
-                subsample=0.85,
-                colsample_bytree=0.85,
+                subsample=self.subsample,
+                colsample_bytree=self.colsample_bytree,
                 random_state=self.random_seed,
                 n_jobs=2,
                 verbose=-1,
@@ -73,10 +80,18 @@ class LightGBMQuantileForecaster:
                 model.fit(X_train, y_train)
             self.models[label] = model
 
+        self.conformal_offsets = {}
+        if self.use_conformal_calibration and X_val is not None and y_val is not None and len(val_df) >= 10:
+            raw_v10 = self.models["p10"].predict(X_val)
+            raw_v90 = self.models["p90"].predict(X_val)
+            val_horizons = val_df["horizon"].to_numpy(dtype=int) if "horizon" in val_df.columns else np.ones(len(val_df), dtype=int)
+            self.conformal_offsets = compute_cqr_offsets(y_val, raw_v10, raw_v90, val_horizons, alpha=0.20)
+
         return {
             "train_rows": len(X_train),
             "val_rows": len(val_df) if val_df is not None else 0,
             "feature_count": len(self.feature_cols),
+            "cqr_offsets": dict(self.conformal_offsets),
         }
 
     def predict(self, inference_df: pd.DataFrame, apply_fallbacks: bool = True) -> pd.DataFrame:
@@ -87,6 +102,12 @@ class LightGBMQuantileForecaster:
         raw_p10 = self.models["p10"].predict(X)
         raw_p50 = self.models["p50"].predict(X)
         raw_p90 = self.models["p90"].predict(X)
+
+        if self.use_conformal_calibration and self.conformal_offsets:
+            horizons = inference_df["horizon"].to_numpy(dtype=int) if "horizon" in inference_df.columns else np.ones(len(inference_df), dtype=int)
+            raw_p10, raw_p50, raw_p90 = apply_cqr_offsets(
+                raw_p10, raw_p50, raw_p90, horizons, self.conformal_offsets
+            )
 
         if apply_fallbacks:
             p10, p50, p90, is_fb, reasons = apply_forecast_fallbacks(

@@ -1,4 +1,5 @@
 from typing import Any
+
 from celery import Celery
 
 from packages.domain.config import get_settings

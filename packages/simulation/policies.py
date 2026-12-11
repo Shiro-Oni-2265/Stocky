@@ -108,16 +108,23 @@ def make_policy_fn(
                 fc_series = ml_fc.get(cfg.sku, [])
                 p90_series = ml_p90.get(cfg.sku, [])
                 if day < len(fc_series):
-                    slice_50 = fc_series[day : day + review_h]
+                    slice_50 = [float(x) for x in fc_series[day : day + review_h]]
                     exp_50 = float(sum(slice_50)) * (review_h / max(len(slice_50), 1))
+                    daily_50 = slice_50 + ([slice_50[-1]] * (review_h - len(slice_50)) if slice_50 else [0.0] * review_h)
                 else:
-                    exp_50 = historical_stats.get(cfg.sku, {}).get("mean_daily", 2.0) * review_h
+                    mean_d = historical_stats.get(cfg.sku, {}).get("mean_daily", 2.0)
+                    exp_50 = mean_d * review_h
+                    daily_50 = [mean_d] * review_h
 
                 if day < len(p90_series):
-                    slice_90 = p90_series[day : day + review_h]
+                    slice_90 = [float(x) for x in p90_series[day : day + review_h]]
                     exp_90 = float(sum(slice_90)) * (review_h / max(len(slice_90), 1))
+                    daily_90 = slice_90 + ([slice_90[-1]] * (review_h - len(slice_90)) if slice_90 else [0.0] * review_h)
                 else:
                     exp_90 = exp_50 * 1.3
+                    daily_90 = [d * 1.3 for d in daily_50]
+
+                daily_10 = [d * 0.7 for d in daily_50]
 
                 opt_items.append(
                     OptimizationItemInput(
@@ -141,6 +148,10 @@ def make_policy_fn(
                         expected_demand_p90=exp_90,
                         is_perishable=cfg.is_perishable,
                         shelf_life_days=cfg.shelf_life_days,
+                        unit_volume=cfg.unit_volume,
+                        daily_demand_p10=daily_10,
+                        daily_demand_p50=daily_50,
+                        daily_demand_p90=daily_90,
                     )
                 )
 
@@ -153,6 +164,7 @@ def make_policy_fn(
                 mode="deterministic",
                 solver_time_limit_ms=1500,
                 reference_date=date.today(),
+                time_indexed=True,
             )
             res = solve_purchasing_plan(opt_items, req_cfg)
             if res["status"] not in ("optimal", "feasible"):

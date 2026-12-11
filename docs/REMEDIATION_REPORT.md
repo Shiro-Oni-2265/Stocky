@@ -97,3 +97,19 @@ Kiểm thử HTTP cần chạy ngoài sandbox Windows vì asyncio socketpair b�
 9. **Version control:** checkout ban đầu chưa có commit và toàn bộ source đang untracked. Không stage/commit/push thay người dùng; giữ nguyên công việc hiện có. Vì không có baseline commit, bằng chứng red/green và file matrix là record của đợt sửa, không phải một git diff độc lập với baseline lịch sử.
 
 Không mở rộng tính năng hoặc thêm công nghệ mới. Các sửa đổi cuối tập trung đóng các đường tích hợp đã tái hiện được; phần tiếp theo là reconcile báo cáo gốc và tái đánh giá độc lập với chính rubric ban đầu.
+
+---
+
+## Phụ lục v2.0 — Gói nâng cấp A → D (2026-12-11)
+
+Sau bản khắc phục ngày 2026-12-09, hệ thống được nâng cấp tuần tự qua 4 gói A–D và kiểm chứng cục bộ:
+
+1. **Gói A (Enterprise UI/UX & Frontend Tests):** Bổ sung `WorkspaceProvider` / Store Switcher + Notification Bell trên `AppShell`; hoàn thiện CRUD/phân trang/FEFO/manual PO/SSE Copilot/RBAC & Odoo settings trên các trang `products`, `inventory`, `purchase-orders`, `copilot`, `settings`; bổ sung bộ unit test Vitest (`npm test`: 3 file, 6 passed).
+2. **Gói B (Time-Indexed MILP & Fair Digital Twin):** Bổ sung mô hình MILP theo ngày (`time_indexed=True`, vector cầu hằng ngày, biến tồn kho theo ngày sau lead time `tau`, dòng thải hết hạn theo ngày đến `waste_s`) trong `packages/optimization/formulation.py` & `validator.py`; chuẩn hóa ràng buộc ngân sách & sức chứa đối xứng cho cả 5 chính sách trong `packages/simulation/simulator.py` (`experiments/simulation_benchmark_results.json`).
+3. **Gói C (CQR, Intermittent Baselines, Optuna & WRMSSE):** Thêm Split-Conformalized Quantile Regression (`conformal.py`), baseline nhu cầu gián đoạn `croston_sba` / `tsb_intermittent` (`baselines.py`), tìm siêu tham số Optuna (`tuning.py`), chỉ số `WRMSSE` (`metrics.py`), và pipeline kiểm chứng M5-schema (`scripts/run_m5_benchmark.py`). Kết quả chạy `scripts/run_ml_benchmark.py --tune` (`experiments/ml_remediation_results.json`):
+   - **7d:** LightGBM MAE `3.6222` (Seasonal Naive `4.3907`), 80% Coverage `0.7879`, WRMSSE `1.0471`
+   - **14d:** LightGBM MAE `3.0314` (Seasonal Naive `4.4075`), 80% Coverage `0.8479`, WRMSSE `0.6529`
+   - **28d:** LightGBM MAE `3.0007` (Seasonal Naive `4.3314`), 80% Coverage `0.7871`, WRMSSE `0.6495`
+   - **M5-schema script (`experiments/m5_benchmark_results.json`):** `m5_official_files_present: false` (dữ liệu tổng hợp chuẩn schema M5 khi chưa tải CSV Kaggle gốc, `is_synthetic: true`), WRMSSE `0.8384`, MAE `2.2308`, Coverage 80% `0.8036`.
+4. **Gói D (Production Hardening & CI):** Thêm bảng `RefreshToken` + Alembic migration `a2b4c6d8e0f1`, cơ chế `HttpOnly` refresh cookie rotation & family revocation khi phát hiện replay (`auth.py`), giữ access token trong bộ nhớ phía client (`api.ts`), khóa dòng `SELECT ... FOR UPDATE` trên PostgreSQL khi cập nhật tồn kho/PO (`purchasing.py`, `inventory.py`, `purchase_orders.py`), `RateLimitMiddleware` dùng Redis (`middleware.py`), và CI workflow `.github/workflows/ci.yml`.
+5. **Trạng thái kiểm chứng & giới hạn hiện hữu:** `.venv\Scripts\python.exe -m pytest -q` đạt **165 passed, 0 failed, 0 skipped** (bao gồm bài test khóa dòng đồng thời `SELECT ... FOR UPDATE` trực tiếp trên Docker PostgreSQL 16 `localhost:5435`); `ruff check .` 0 lỗi; `apps/web` `npm test` (6 passed), `tsc`, `lint`, `build` (19 routes) đều pass; Docker Compose stack (`postgres:5435`, `redis:6379`, `api:8010`, `worker`, `web:3000`) healthy ở Alembic `a2b4c6d8e0f1 (head)`; Playwright E2E `E2E_PASS` (9 screenshot mới tại `docs/screenshots/`).

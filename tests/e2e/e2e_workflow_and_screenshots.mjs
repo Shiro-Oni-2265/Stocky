@@ -60,7 +60,7 @@ async function main() {
   await page.waitForTimeout(800);
   await page.getByRole("button", { name: /Receive Delivery|Nhận hàng vào kho/i }).first().click();
   await page.getByRole("button", { name: /Confirm Receipt|Xác nhận nhập kho/i }).click();
-  await page.waitForSelector("text=received", { timeout: 15000 });
+  await page.waitForSelector("span:text-is('received')", { timeout: 15000 });
   await page.screenshot({ path: path.join(SHOT_DIR, "07_purchase_orders.png") });
 
   // 7. Digital Twin Simulator

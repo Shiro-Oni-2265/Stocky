@@ -47,6 +47,8 @@ class ProductCreate(BaseModel):
 class ProductUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=220)
     description: str | None = None
+    category_code: str | None = Field(default=None, max_length=64)
+    supplier_id: str | None = None
     selling_price: Decimal | None = Field(default=None, gt=0)
     purchasing_cost: Decimal | None = Field(default=None, ge=0)
     lead_time_days: int | None = Field(default=None, ge=0, le=365)
@@ -64,6 +66,7 @@ class ProductRead(BaseModel):
     sku: str
     name: str
     description: str | None
+    category_code: str | None = None
     category_name: str | None
     supplier_id: str | None
     supplier_name: str | None
@@ -89,7 +92,9 @@ def list_products(
     search: str | None = None,
     category_id: str | None = None,
     supplier_id: str | None = None,
+    store_id: str | None = None,
     is_perishable: bool | None = None,
+    is_active: bool | None = None,
     sort_by: str = Query(default="sku"),
     sort_dir: str = Query(default="asc"),
     page: int = Query(default=1, ge=1),
@@ -107,6 +112,8 @@ def list_products(
         stmt = stmt.where(Product.supplier_id == supplier_id)
     if is_perishable is not None:
         stmt = stmt.where(Product.is_perishable == is_perishable)
+    if is_active is not None:
+        stmt = stmt.where(Product.is_active == is_active)
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
 
@@ -115,14 +122,14 @@ def list_products(
     rows = db.scalars(stmt.order_by(order_fn(sort_col)).offset((page - 1) * page_size).limit(page_size)).all()
 
     cats = {
-        c.id: c.name
+        c.id: (c.code, c.name)
         for c in db.scalars(select(ProductCategory).where(ProductCategory.organization_id == current_user.organization_id))
     }
     sups = {
         s.id: s.name
         for s in db.scalars(select(Supplier).where(Supplier.organization_id == current_user.organization_id))
     }
-    snaps = db.execute(
+    snap_stmt = (
         select(
             InventorySnapshot.product_id,
             func.coalesce(func.sum(InventorySnapshot.on_hand_qty), 0),
@@ -131,7 +138,10 @@ def list_products(
         )
         .where(InventorySnapshot.organization_id == current_user.organization_id)
         .group_by(InventorySnapshot.product_id)
-    ).all()
+    )
+    if store_id:
+        snap_stmt = snap_stmt.where(InventorySnapshot.store_id == store_id)
+    snaps = db.execute(snap_stmt).all()
     snap_map = {pid: (int(oh), int(res), int(inc)) for pid, oh, res, inc in snaps}
 
     items = [
@@ -140,7 +150,8 @@ def list_products(
             sku=p.sku,
             name=p.name,
             description=p.description,
-            category_name=cats.get(p.category_id) if p.category_id else None,
+            category_code=cats.get(p.category_id, (None, None))[0] if p.category_id else None,
+            category_name=cats.get(p.category_id, (None, None))[1] if p.category_id else None,
             supplier_id=p.supplier_id,
             supplier_name=sups.get(p.supplier_id) if p.supplier_id else None,
             selling_price=p.selling_price,
@@ -280,6 +291,7 @@ def create_product(
         sku=prod.sku,
         name=prod.name,
         description=prod.description,
+        category_code=cat.code,
         category_name=cat.name,
         supplier_id=prod.supplier_id,
         supplier_name=None,
@@ -368,6 +380,8 @@ def get_product_detail(
             "name": prod.name,
             "description": prod.description,
             "category": cat.name if cat else None,
+            "category_code": cat.code if cat else None,
+            "is_active": prod.is_active,
             "supplier": {
                 "id": sup.id,
                 "name": sup.name,
@@ -446,7 +460,31 @@ def update_product(
     prod = db.get(Product, product_id)
     if not prod or prod.organization_id != current_user.organization_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found.")
-    for k, v in payload.model_dump(exclude_unset=True).items():
+    updates = payload.model_dump(exclude_unset=True)
+    if "supplier_id" in updates and updates["supplier_id"]:
+        sup_chk = db.get(Supplier, updates["supplier_id"])
+        if not sup_chk or sup_chk.organization_id != current_user.organization_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Supplier not found.")
+    if "category_code" in updates:
+        cat_code = updates.pop("category_code")
+        if cat_code:
+            code_clean = cat_code.strip().upper()
+            cat_obj = db.scalar(
+                select(ProductCategory).where(
+                    ProductCategory.organization_id == current_user.organization_id,
+                    ProductCategory.code == code_clean,
+                )
+            )
+            if not cat_obj:
+                cat_obj = ProductCategory(
+                    organization_id=current_user.organization_id,
+                    code=code_clean,
+                    name=code_clean.title(),
+                )
+                db.add(cat_obj)
+                db.flush()
+            prod.category_id = cat_obj.id
+    for k, v in updates.items():
         setattr(prod, k, v)
     record_audit_log(
         db,
@@ -458,14 +496,27 @@ def update_product(
     )
     db.commit()
     db.refresh(prod)
+    cat = db.get(ProductCategory, prod.category_id) if prod.category_id else None
+    sup = db.get(Supplier, prod.supplier_id) if prod.supplier_id else None
+    snap_totals = db.execute(
+        select(
+            func.coalesce(func.sum(InventorySnapshot.on_hand_qty), 0),
+            func.coalesce(func.sum(InventorySnapshot.reserved_qty), 0),
+            func.coalesce(func.sum(InventorySnapshot.incoming_qty), 0),
+        ).where(
+            InventorySnapshot.organization_id == current_user.organization_id,
+            InventorySnapshot.product_id == prod.id,
+        )
+    ).one()
     return ProductRead(
         id=prod.id,
         sku=prod.sku,
         name=prod.name,
         description=prod.description,
-        category_name=None,
+        category_code=cat.code if cat else None,
+        category_name=cat.name if cat else None,
         supplier_id=prod.supplier_id,
-        supplier_name=None,
+        supplier_name=sup.name if sup else None,
         selling_price=prod.selling_price,
         purchasing_cost=prod.purchasing_cost,
         lead_time_days=prod.lead_time_days,
@@ -475,9 +526,9 @@ def update_product(
         storage_requirement=prod.storage_requirement,
         is_perishable=prod.is_perishable,
         shelf_life_days=prod.shelf_life_days,
-        total_on_hand=0,
-        total_reserved=0,
-        total_incoming=0,
+        total_on_hand=int(snap_totals[0]),
+        total_reserved=int(snap_totals[1]),
+        total_incoming=int(snap_totals[2]),
         is_active=prod.is_active,
         is_synthetic=prod.is_synthetic,
         data_source=prod.data_source,

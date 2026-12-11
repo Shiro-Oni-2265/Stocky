@@ -13,8 +13,14 @@
 ```powershell
 .venv\Scripts\python.exe -m pytest -v
 .venv\Scripts\python.exe -m ruff check .
-cd apps/web; npx tsc --noEmit; npm run lint; npm run build
+cd apps/web; npm test; npx tsc --noEmit; npm run lint; npm run build
 ```
+
+### Packages A–D Verification Record (2026-12-11)
+- **Python Backend & Engines (`.venv\Scripts\python.exe -m pytest -q`):** **165 passed, 0 failed, 0 skipped** (including live PostgreSQL 16 row-lock concurrency test `tests/integration/test_production_hardening.py::test_postgres_row_locks_prevent_race_conditions_under_concurrency` against `localhost:5435`).
+- **Ruff Lint (`.venv\Scripts\python.exe -m ruff check .`):** 0 errors.
+- **Frontend (`apps/web`):** Vitest `npm test` (3 files, 6 passed), `npx tsc --noEmit` (0 errors), `npm run lint` (0 errors), production `npm run build` (19 routes).
+- **Playwright E2E (`tests/e2e/e2e_workflow_and_screenshots.mjs`):** `E2E_PASS` against local FastAPI (`:8010`) + Next.js (`:3000`) with 9 refreshed screenshots in `docs/screenshots/`. Note: 2 console errors observed on login/page init (`401 Unauthorized` on unauthenticated `/auth/refresh` probe and `404 Not Found`).
 
 ## 3. Recruitment remediation regressions
 

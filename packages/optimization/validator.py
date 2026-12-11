@@ -33,7 +33,7 @@ def validate_optimization_inputs(
     integer_at_least("solver_time_limit_ms", config.solver_time_limit_ms, 1)
     for name in ("service_level_target", "holding_cost_rate_annual", "fixed_order_cost"):
         nonnegative_finite(name, getattr(config, name))
-    if config.service_level_target > 1 or config.mode not in ("deterministic", "stochastic"):
+    if config.service_level_target > 1 or config.mode not in ("deterministic", "stochastic") or not isinstance(config.time_indexed, bool):
         raise ValueError("Invalid optimization input: service level or optimization mode.")
 
     seen = set()
@@ -52,6 +52,21 @@ def validate_optimization_inputs(
             integer_at_least(f"{it.sku}.{name}", getattr(it, name), 0)
         for name in ("min_order_qty", "order_pack_size"):
             integer_at_least(f"{it.sku}.{name}", getattr(it, name), 1)
+        for series_name in ("daily_demand_p10", "daily_demand_p50", "daily_demand_p90"):
+            series = getattr(it, series_name, None)
+            if series is not None:
+                for step_idx, val in enumerate(series):
+                    nonnegative_finite(f"{it.sku}.{series_name}[{step_idx}]", val)
+        if it.scheduled_receipts_by_day is not None:
+            sched_total = 0
+            for d_idx, qty in it.scheduled_receipts_by_day.items():
+                integer_at_least(f"{it.sku}.scheduled_receipts_day", d_idx, 0)
+                integer_at_least(f"{it.sku}.scheduled_receipts_qty[{d_idx}]", qty, 0)
+                sched_total += qty
+            if sched_total > it.incoming_qty:
+                raise ValueError(
+                    f"Invalid optimization input: {it.sku} scheduled receipts ({sched_total}) exceed incoming_qty ({it.incoming_qty})."
+                )
 
 
 def validate_solution(

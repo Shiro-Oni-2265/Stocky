@@ -5,6 +5,7 @@ import pytest
 from packages.simulation.comparator import compare_all_policies
 from packages.simulation.simulator import (
     SimBatch,
+    SimOrderPipelineItem,
     SimSKUConfig,
     SimulationConfig,
     run_daily_simulation,
@@ -253,3 +254,44 @@ def test_api_replay_excludes_later_forecasts_and_discloses_current_stock(db_sess
     db.flush()
     eligible = execute_simulation_for_org(db, org.id, req, persist=False)
     assert eligible["summary_table"] != after["summary_table"]
+
+
+def test_symmetric_budget_and_pipeline_enforcement_across_all_policies():
+    # Tight cycle budget = 100,000 VND: no heuristic policy may exceed budget_per_cycle per cycle.
+    cfgs = [
+        SimSKUConfig(
+            sku=f"SKU-{i}",
+            product_id=f"P{i}",
+            store_id="S1",
+            initial_on_hand=2,
+            unit_cost=Decimal("10000"),
+            selling_price=Decimal("18000"),
+            lead_time_days=2,
+            min_order_qty=5,
+            order_pack_size=5,
+            reorder_threshold=20,
+            initial_incoming_pipeline=[SimOrderPipelineItem(arrival_day=1, qty=10)] if i == 0 else [],
+        )
+        for i in range(4)
+    ]
+    demand = {f"SKU-{i}": [5.0] * 10 for i in range(4)}
+    stats = {f"SKU-{i}": {"mean_daily": 5.0, "std_daily": 1.0, "seasonal_mean": 5.0} for i in range(4)}
+
+    comp = compare_all_policies(
+        cfgs,
+        demand,
+        stats,
+        SimulationConfig(
+            horizon_days=10,
+            random_seed=42,
+            budget_per_cycle=Decimal("100000"),
+            enforce_constraints_all_policies=True,
+        ),
+    )
+    # Initial pipeline delivery of 10 on day 1 must appear in every policy trajectory[1]["received"].
+    for pname, traj in comp["trajectories"].items():
+        assert traj[1]["received"] >= 10, f"Policy {pname} lost initial incoming pipeline"
+    # With 10 days x 100,000 max per day, max purchasing spend <= 1,000,000
+    for row in comp["summary_table"]:
+        assert row["total_purchasing_cost"] <= 1_000_000.0
+

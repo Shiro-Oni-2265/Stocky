@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useWorkspace } from "@/components/Providers";
 import { apiFetch } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Card, ErrorState, LoadingState, StatusBadge } from "@/components/ui";
@@ -49,14 +50,19 @@ interface ModelRow {
 
 export default function ForecastingPage() {
   const { locale, formatNumber } = useI18n();
+  const { selectedStoreId } = useWorkspace();
   const isVi = locale === "vi";
   const qc = useQueryClient();
   const [horizon, setHorizon] = useState(14);
+  const [tuneOptuna, setTuneOptuna] = useState(false);
   const [training, setTraining] = useState(false);
 
   const { data: fc, isLoading, error, refetch } = useQuery({
-    queryKey: ["forecasts", horizon],
-    queryFn: () => apiFetch<ForecastResponse>(`/forecasts?horizon_days=${horizon}`),
+    queryKey: ["forecasts", horizon, selectedStoreId],
+    queryFn: () =>
+      apiFetch<ForecastResponse>(
+        `/forecasts?horizon_days=${horizon}${selectedStoreId ? `&store_id=${encodeURIComponent(selectedStoreId)}` : ""}`
+      ),
   });
 
   const { data: models } = useQuery({
@@ -69,7 +75,13 @@ export default function ForecastingPage() {
     try {
       await apiFetch("/models/train", {
         method: "POST",
-        body: JSON.stringify({ horizon_days: 28, random_seed: 42, run_async: false }),
+        body: JSON.stringify({
+          horizon_days: 28,
+          random_seed: 42,
+          run_async: false,
+          tune_hyperparameters: tuneOptuna,
+          n_tuning_trials: 8,
+        }),
       });
       await qc.invalidateQueries({ queryKey: ["forecasts"] });
       await qc.invalidateQueries({ queryKey: ["models"] });
@@ -111,6 +123,10 @@ export default function ForecastingPage() {
               {h}d
             </button>
           ))}
+          <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs dark:border-zinc-700">
+            <input type="checkbox" checked={tuneOptuna} onChange={(e) => setTuneOptuna(e.target.checked)} />
+            <span>Optuna Auto-Tune</span>
+          </label>
           <button
             type="button"
             disabled={training}
@@ -151,6 +167,7 @@ export default function ForecastingPage() {
                   <th className="py-2 text-right">MAE</th>
                   <th className="py-2 text-right">RMSE</th>
                   <th className="py-2 text-right">WAPE</th>
+                  <th className="py-2 text-right">WRMSSE</th>
                   <th className="py-2 text-right">Cov80</th>
                 </tr>
               </thead>
@@ -161,6 +178,7 @@ export default function ForecastingPage() {
                     <td className="py-2 text-right">{met.mae}</td>
                     <td className="py-2 text-right">{met.rmse}</td>
                     <td className="py-2 text-right">{met.wape}</td>
+                    <td className="py-2 text-right">{met.wrmsse ?? "—"}</td>
                     <td className="py-2 text-right">{met.coverage_80}</td>
                   </tr>
                 ))}

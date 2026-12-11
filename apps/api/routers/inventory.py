@@ -1,4 +1,6 @@
-from datetime import date
+import uuid
+from datetime import UTC, date, datetime
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
@@ -27,6 +29,9 @@ class InventoryAdjustmentRequest(BaseModel):
     quantity_delta: int
     movement_type: str = Field(default="manual_adjustment", max_length=32)
     notes: str | None = None
+    batch_code: str | None = Field(default=None, max_length=80)
+    expiration_date: date | None = None
+    unit_cost: Decimal | None = Field(default=None, ge=0)
 
     @field_validator("quantity_delta")
     @classmethod
@@ -146,18 +151,26 @@ def adjust_inventory(
     ),
     db: Session = Depends(get_db),
 ):
+    store = db.get(Store, payload.store_id)
+    prod = db.get(Product, payload.product_id)
+    if (
+        not store
+        or store.organization_id != current_user.organization_id
+        or not prod
+        or prod.organization_id != current_user.organization_id
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Store or product not found.")
+
     snap = db.scalar(
-        select(InventorySnapshot).where(
+        select(InventorySnapshot)
+        .where(
             InventorySnapshot.organization_id == current_user.organization_id,
             InventorySnapshot.store_id == payload.store_id,
             InventorySnapshot.product_id == payload.product_id,
         )
+        .with_for_update()
     )
     if not snap:
-        store = db.get(Store, payload.store_id)
-        prod = db.get(Product, payload.product_id)
-        if not store or store.organization_id != current_user.organization_id or not prod or prod.organization_id != current_user.organization_id:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Store or product not found.")
         snap = InventorySnapshot(
             organization_id=current_user.organization_id,
             store_id=payload.store_id,
@@ -176,6 +189,58 @@ def adjust_inventory(
             detail="Adjustment would result in negative on-hand inventory.",
         )
     snap.on_hand_qty = new_qty
+
+    batch_recorded: str | None = None
+    today_utc = datetime.now(UTC).date()
+    if payload.quantity_delta > 0 and (payload.batch_code or payload.expiration_date is not None):
+        bcode = (payload.batch_code or "").strip() or f"BATCH-{today_utc.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+        existing_batch = db.scalar(
+            select(InventoryBatch).where(
+                InventoryBatch.organization_id == current_user.organization_id,
+                InventoryBatch.store_id == payload.store_id,
+                InventoryBatch.product_id == payload.product_id,
+                InventoryBatch.batch_code == bcode,
+            )
+        )
+        if existing_batch:
+            existing_batch.quantity_remaining += payload.quantity_delta
+            if payload.expiration_date is not None:
+                existing_batch.expiration_date = payload.expiration_date
+        else:
+            db.add(
+                InventoryBatch(
+                    organization_id=current_user.organization_id,
+                    store_id=payload.store_id,
+                    product_id=payload.product_id,
+                    batch_code=bcode,
+                    quantity_remaining=payload.quantity_delta,
+                    unit_cost=payload.unit_cost if payload.unit_cost is not None else prod.purchasing_cost,
+                    received_date=today_utc,
+                    expiration_date=payload.expiration_date,
+                    is_synthetic=False,
+                )
+            )
+        batch_recorded = bcode
+    elif payload.quantity_delta < 0:
+        to_deplete = abs(payload.quantity_delta)
+        active_batches = db.scalars(
+            select(InventoryBatch)
+            .where(
+                InventoryBatch.organization_id == current_user.organization_id,
+                InventoryBatch.store_id == payload.store_id,
+                InventoryBatch.product_id == payload.product_id,
+                InventoryBatch.quantity_remaining > 0,
+            )
+            .with_for_update()
+        ).all()
+        active_batches.sort(key=lambda b: (b.expiration_date is None, b.expiration_date or date.max, b.received_date))
+        for b in active_batches:
+            if to_deplete <= 0:
+                break
+            take = min(b.quantity_remaining, to_deplete)
+            b.quantity_remaining -= take
+            to_deplete -= take
+
     mov = InventoryMovement(
         organization_id=current_user.organization_id,
         store_id=payload.store_id,
@@ -194,10 +259,10 @@ def adjust_inventory(
         action="inventory.adjust",
         entity_type="inventory_snapshot",
         entity_id=snap.id,
-        details={"delta": payload.quantity_delta, "new_on_hand": new_qty},
+        details={"delta": payload.quantity_delta, "new_on_hand": new_qty, "batch_code": batch_recorded},
     )
     db.commit()
-    return {"id": mov.id, "on_hand_qty": snap.on_hand_qty}
+    return {"id": mov.id, "on_hand_qty": snap.on_hand_qty, "batch_code": batch_recorded}
 
 
 @router.get("/sales")

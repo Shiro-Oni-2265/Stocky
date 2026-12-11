@@ -18,26 +18,31 @@ from packages.domain.models import (
     AgentExecution,
     CopilotConversation,
     CopilotMessage,
+    Organization,
 )
 from packages.domain.security import UserRole
 from packages.inventory.purchasing import create_draft_purchase_order
 
 
-def _resolve_provider(override_provider: str | None = None) -> LLMProvider:
+def _resolve_provider(override_provider: str | None = None, org_llm_cfg: dict[str, Any] | None = None) -> LLMProvider:
     settings = get_settings()
-    prov = override_provider or settings.llm_provider
+    cfg = org_llm_cfg or {}
+    prov = override_provider or cfg.get("provider") or settings.llm_provider
+    base_url = cfg.get("base_url") or settings.llm_base_url
+    model = cfg.get("model") or settings.llm_model
+    api_key = cfg.get("api_key") or settings.llm_api_key
     if prov == "ollama":
         return OpenAICompatibleProvider(
-            base_url=settings.llm_base_url,
-            api_key=settings.llm_api_key or "ollama",
-            model=settings.llm_model,
+            base_url=base_url,
+            api_key=api_key or "ollama",
+            model=model,
             provider_label="ollama",
         )
-    if prov == "openai" and settings.llm_api_key:
+    if prov == "openai" and api_key:
         return OpenAICompatibleProvider(
-            base_url=settings.llm_base_url,
-            api_key=settings.llm_api_key,
-            model=settings.llm_model,
+            base_url=base_url,
+            api_key=api_key,
+            model=model,
             provider_label="openai",
         )
     return DeterministicFallbackProvider()
@@ -68,7 +73,9 @@ def run_copilot_turn(
     db.add(CopilotMessage(conversation_id=conv.id, role="user", content=message))
     db.flush()
 
-    provider = _resolve_provider(provider_override)
+    org = db.get(Organization, user.organization_id)
+    org_llm_cfg = ((org.settings_json or {}).get("llm") or {}) if org else {}
+    provider = _resolve_provider(provider_override, org_llm_cfg=org_llm_cfg)
     fallback = DeterministicFallbackProvider()
     tool_schemas = [
         {

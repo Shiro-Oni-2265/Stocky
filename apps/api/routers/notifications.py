@@ -137,6 +137,23 @@ def evaluate_alert_thresholds(
     return {"created_notifications": created}
 
 
+@router.post("/read-all")
+def mark_all_notifications_read(
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rows = db.scalars(
+        select(Notification).where(
+            Notification.organization_id == current_user.organization_id,
+            Notification.is_read == False,  # noqa: E712
+        )
+    ).all()
+    for n in rows:
+        n.is_read = True
+    db.commit()
+    return {"marked_read": len(rows)}
+
+
 @router.post("/{notification_id}/read")
 def mark_notification_read(
     notification_id: str,

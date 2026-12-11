@@ -36,6 +36,7 @@ def get_inventory_intelligence(
 def list_anomalies(
     severity: str | None = None,
     status_filter: str | None = Query(default=None, alias="status"),
+    store_id: str | None = None,
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -44,6 +45,8 @@ def list_anomalies(
         stmt = stmt.where(Anomaly.severity == severity)
     if status_filter:
         stmt = stmt.where(Anomaly.status == status_filter)
+    if store_id:
+        stmt = stmt.where(Anomaly.store_id == store_id)
     rows = db.scalars(stmt.order_by(Anomaly.detected_at.desc()).limit(200)).all()
 
     prods = {

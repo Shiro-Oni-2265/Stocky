@@ -1,18 +1,26 @@
 import re
-from datetime import datetime
+import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from apps.api.deps import CurrentUser, get_current_user
 from packages.domain.audit import record_audit_log
 from packages.domain.config import get_settings
 from packages.domain.db import get_db, utc_now
-from packages.domain.models import Organization, Store, User
-from packages.domain.security import UserRole, create_access_token, hash_password, verify_password
+from packages.domain.models import Organization, RefreshToken, Store, User
+from packages.domain.security import (
+    UserRole,
+    create_access_token,
+    generate_refresh_token_pair,
+    hash_password,
+    hash_refresh_token,
+    verify_password,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -57,8 +65,65 @@ def _slugify(name: str) -> str:
     return base[:60]
 
 
+def _set_refresh_cookie(response: Response, raw_token: str) -> None:
+    settings = get_settings()
+    response.set_cookie(
+        key=settings.refresh_cookie_name,
+        value=raw_token,
+        httponly=True,
+        samesite="lax",
+        secure=(settings.app_env == "production"),
+        path="/api/v1/auth",
+        max_age=settings.refresh_token_expire_days * 86400,
+    )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    settings = get_settings()
+    response.delete_cookie(
+        key=settings.refresh_cookie_name,
+        httponly=True,
+        samesite="lax",
+        path="/api/v1/auth",
+    )
+
+
+def _issue_session_tokens(
+    db: Session,
+    user: User,
+    response: Response,
+    request: Request | None = None,
+    family_id: str | None = None,
+) -> tuple[str, RefreshToken]:
+    settings = get_settings()
+    raw_refresh, refresh_hash = generate_refresh_token_pair()
+    fam = family_id or str(uuid.uuid4())
+    rt = RefreshToken(
+        user_id=user.id,
+        organization_id=user.organization_id,
+        token_hash=refresh_hash,
+        family_id=fam,
+        expires_at=utc_now() + timedelta(days=settings.refresh_token_expire_days),
+        ip_address=request.client.host if request and request.client else None,
+    )
+    db.add(rt)
+    db.flush()
+    _set_refresh_cookie(response, raw_refresh)
+    access = create_access_token(user.id, user.organization_id, user.role)
+    return access, rt
+
+
+def _as_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt
+
+
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
-def register(payload: RegisterRequest, request: Request, db: Session = Depends(get_db)):
+def register(
+    payload: RegisterRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     existing = db.scalar(select(User).where(User.email == payload.email.lower()))
     if existing:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email is already registered.")
@@ -98,6 +163,7 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
     db.add(user)
     db.flush()
 
+    token, _ = _issue_session_tokens(db, user, response, request=request)
     record_audit_log(
         db,
         organization_id=org.id,
@@ -110,7 +176,6 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
     )
     db.commit()
 
-    token = create_access_token(user.id, org.id, user.role)
     return AuthResponse(
         access_token=token,
         user=UserProfile(
@@ -126,7 +191,12 @@ def register(payload: RegisterRequest, request: Request, db: Session = Depends(g
 
 
 @router.post("/login", response_model=AuthResponse)
-def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
+def login(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     user = db.scalar(select(User).where(User.email == payload.email.lower()))
     if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
         raise HTTPException(
@@ -134,6 +204,7 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
             detail="Invalid email or password.",
         )
     user.last_login_at = utc_now()
+    token, _ = _issue_session_tokens(db, user, response, request=request)
     record_audit_log(
         db,
         organization_id=user.organization_id,
@@ -145,7 +216,6 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     )
     db.commit()
 
-    token = create_access_token(user.id, user.organization_id, user.role)
     return AuthResponse(
         access_token=token,
         user=UserProfile(
@@ -161,7 +231,12 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
 
 
 @router.post("/demo-login", response_model=AuthResponse)
-def demo_login(payload: DemoLoginRequest, db: Session = Depends(get_db)):
+def demo_login(
+    payload: DemoLoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     settings = get_settings()
     if not settings.is_demo_auth_allowed:
         raise HTTPException(
@@ -178,7 +253,6 @@ def demo_login(payload: DemoLoginRequest, db: Session = Depends(get_db)):
     target_email = role_emails[payload.role]
     user = db.scalar(select(User).where(User.email == target_email))
     if not user:
-        # Auto-bootstrap demo users if not yet seeded
         from packages.data_pipeline.demo_generator import ensure_demo_organization_seeded
 
         ensure_demo_organization_seeded(db)
@@ -188,8 +262,8 @@ def demo_login(payload: DemoLoginRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Demo user not available.")
 
     user.last_login_at = utc_now()
+    token, _ = _issue_session_tokens(db, user, response, request=request)
     db.commit()
-    token = create_access_token(user.id, user.organization_id, user.role)
     return AuthResponse(
         access_token=token,
         user=UserProfile(
@@ -202,6 +276,104 @@ def demo_login(payload: DemoLoginRequest, db: Session = Depends(get_db)):
             last_login_at=user.last_login_at,
         ),
     )
+
+
+@router.post("/refresh", response_model=AuthResponse)
+def refresh_session(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    settings = get_settings()
+    raw_cookie = request.cookies.get(settings.refresh_cookie_name)
+    if not raw_cookie:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token cookie missing.")
+
+    token_hash = hash_refresh_token(raw_cookie)
+    rt = db.scalar(
+        select(RefreshToken).where(RefreshToken.token_hash == token_hash).with_for_update()
+    )
+    if not rt:
+        _clear_refresh_cookie(response)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token.")
+
+    now = utc_now()
+    if rt.revoked_at is not None:
+        # Replay of a previously rotated/revoked token: revoke the entire token family immediately.
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.family_id == rt.family_id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        record_audit_log(
+            db,
+            organization_id=rt.organization_id,
+            user_id=rt.user_id,
+            action="auth.refresh_replay_detected",
+            entity_type="refresh_token",
+            entity_id=rt.id,
+            details={"family_id": rt.family_id},
+            ip_address=request.client.host if request.client else None,
+        )
+        db.commit()
+        _clear_refresh_cookie(response)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token replay detected; session family revoked.",
+        )
+
+    if _as_utc(rt.expires_at) <= now:
+        rt.revoked_at = now
+        db.commit()
+        _clear_refresh_cookie(response)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token expired.")
+
+    user = db.get(User, rt.user_id)
+    if not user or not user.is_active or user.organization_id != rt.organization_id:
+        rt.revoked_at = now
+        db.commit()
+        _clear_refresh_cookie(response)
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User inactive.")
+
+    access, next_rt = _issue_session_tokens(db, user, response, request=request, family_id=rt.family_id)
+    rt.revoked_at = now
+    rt.replaced_by_id = next_rt.id
+    db.commit()
+
+    return AuthResponse(
+        access_token=access,
+        user=UserProfile(
+            id=user.id,
+            organization_id=user.organization_id,
+            email=user.email,
+            full_name=user.full_name,
+            role=user.role,
+            preferred_locale=user.preferred_locale,
+            last_login_at=user.last_login_at,
+        ),
+    )
+
+
+@router.post("/logout")
+def logout_session(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    settings = get_settings()
+    raw_cookie = request.cookies.get(settings.refresh_cookie_name)
+    if raw_cookie:
+        token_hash = hash_refresh_token(raw_cookie)
+        rt = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+        if rt:
+            db.execute(
+                update(RefreshToken)
+                .where(RefreshToken.family_id == rt.family_id, RefreshToken.revoked_at.is_(None))
+                .values(revoked_at=utc_now())
+            )
+            db.commit()
+    _clear_refresh_cookie(response)
+    return {"status": "logged_out"}
 
 
 @router.get("/me", response_model=UserProfile)

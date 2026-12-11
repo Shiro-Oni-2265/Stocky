@@ -109,12 +109,15 @@ def _serialize_po(db: Session, po: PurchaseOrder, organization_id: str) -> dict:
 @router.get("")
 def list_purchase_orders(
     status_filter: str | None = Query(default=None, alias="status"),
+    store_id: str | None = None,
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     stmt = select(PurchaseOrder).where(PurchaseOrder.organization_id == current_user.organization_id)
     if status_filter:
         stmt = stmt.where(PurchaseOrder.status == status_filter)
+    if store_id:
+        stmt = stmt.where(PurchaseOrder.store_id == store_id)
     rows = db.scalars(stmt.order_by(PurchaseOrder.created_at.desc()).limit(100)).all()
     return [_serialize_po(db, po, current_user.organization_id) for po in rows]
 
@@ -192,8 +195,15 @@ def update_draft_po(
     ),
     db: Session = Depends(get_db),
 ):
-    po = db.get(PurchaseOrder, po_id)
-    if not po or po.organization_id != current_user.organization_id:
+    po = db.scalar(
+        select(PurchaseOrder)
+        .where(
+            PurchaseOrder.id == po_id,
+            PurchaseOrder.organization_id == current_user.organization_id,
+        )
+        .with_for_update()
+    )
+    if not po:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Purchase order not found.")
     if po.status != "draft":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only draft purchase orders can be edited.")

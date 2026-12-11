@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useWorkspace } from "@/components/Providers";
 import { apiFetch } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Card, ErrorState, LoadingState, StatusBadge } from "@/components/ui";
@@ -27,14 +28,21 @@ interface AnomalyRow {
 
 export default function AnomaliesPage() {
   const { locale } = useI18n();
+  const { selectedStoreId } = useWorkspace();
   const isVi = locale === "vi";
   const qc = useQueryClient();
   const [sevFilter, setSevFilter] = useState("");
   const [running, setRunning] = useState(false);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["anomalies", sevFilter],
-    queryFn: () => apiFetch<AnomalyRow[]>(`/anomalies${sevFilter ? `?severity=${sevFilter}` : ""}`),
+    queryKey: ["anomalies", sevFilter, selectedStoreId],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (sevFilter) params.set("severity", sevFilter);
+      if (selectedStoreId) params.set("store_id", selectedStoreId);
+      const q = params.toString();
+      return apiFetch<AnomalyRow[]>(`/anomalies${q ? `?${q}` : ""}`);
+    },
   });
 
   const runDetect = async () => {

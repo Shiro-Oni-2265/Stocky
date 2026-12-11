@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useWorkspace } from "@/components/Providers";
 import { apiFetch } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Card, ErrorState, KpiCard, LoadingState, StatusBadge } from "@/components/ui";
@@ -68,9 +69,14 @@ interface ExecutiveData {
 
 export default function ExecutiveDashboardPage() {
   const { locale, t, formatMoney, formatNumber } = useI18n();
+  const { selectedStoreId } = useWorkspace();
+  const [days, setDays] = useState<number>(30);
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["executive-dashboard"],
-    queryFn: () => apiFetch<ExecutiveData>("/dashboard/executive?days=30"),
+    queryKey: ["executive-dashboard", selectedStoreId, days],
+    queryFn: () =>
+      apiFetch<ExecutiveData>(
+        `/dashboard/executive?days=${days}${selectedStoreId ? `&store_id=${encodeURIComponent(selectedStoreId)}` : ""}`
+      ),
   });
 
   if (isLoading) return <LoadingState />;
@@ -91,6 +97,18 @@ export default function ExecutiveDashboardPage() {
           <p className="text-xs text-slate-500 dark:text-zinc-400">{data.data_provenance.note}</p>
         </div>
         <div className="flex items-center gap-2">
+          <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs dark:border-zinc-700 dark:bg-zinc-900">
+            {[7, 30, 90].map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => setDays(d)}
+                className={`rounded-md px-2 py-1 font-medium ${days === d ? "bg-emerald-600 text-white" : "text-slate-500"}`}
+              >
+                {d}d
+              </button>
+            ))}
+          </div>
           {data.data_provenance.contains_synthetic_data && (
             <StatusBadge label={t("common.syntheticNotice")} variant="amber" />
           )}

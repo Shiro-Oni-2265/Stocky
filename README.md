@@ -37,8 +37,8 @@
 
 | Domain | Capabilities |
 |---|---|
-| **Data Engineering** | `.csv` / `.xlsx` upload, Pydantic row validation, SHA-256 idempotent imports, downloadable templates, deterministic demo generator (`seed=42`), and official M5 loader + synthetic operational overlay |
-| **Demand Forecasting** | Causal lag/rolling/calendar/promo features, `Last-Value Naive`, `Seasonal Naive (7d)`, `Moving Average (14d)`, `LightGBM Quantile (P10/P50/P90)`, `HistGB` benchmark, SHAP explainability, MLflow tracking, PSI/KS drift monitoring |
+| **Data Engineering** | `.csv` / `.xlsx` upload, Pydantic row validation, SHA-256 idempotent imports, downloadable templates, deterministic demo generator (`seed=42`), and M5-schema pipeline verification script (`scripts/run_m5_benchmark.py`, official loader ready when Kaggle CSVs provided) |
+| **Demand Forecasting** | Causal lag/rolling/calendar/promo features, `Last-Value Naive`, `Seasonal Naive (7d)`, `Moving Average (14d)`, `Croston SBA` & `TSB` intermittent baselines, `LightGBM Quantile (P10/P50/P90)` + Split-CQR calibration + Optuna tuning, `WRMSSE`, SHAP explainability, MLflow tracking, PSI/KS drift monitoring |
 | **Anomaly & Intelligence** | Days of cover (with explicit zero-demand handling), safety stock, ROP, ABC-XYZ segmentation, FEFO batch waste projection, 4 anomaly detectors + acknowledge/investigate/resolve workflow |
 | **OR-Tools Optimization** | Deterministic (`P50`) & stochastic (`P10/P50/P90`) MILP under budget, warehouse capacity, MOQ, pack-size multiples, and shelf-life constraints + independent `Decimal` constraint validator |
 | **Digital Twin & Scenarios** | Daily discrete-event FEFO simulator comparing 5 replenishment policies (`fixed_threshold`, `historical_avg`, `seasonal_naive_rop`, `stocky_ml_rop`, `stocky_ml_opt`) + saved What-If scenarios |
@@ -152,13 +152,17 @@ cd apps/web; npm install; npm run dev
 
 ## Measured Evaluation Results
 
-Correctness-remediated ML evaluation: [`experiments/ml_remediation_results.json`](experiments/ml_remediation_results.json) (fixed synthetic dataset ending `2026-12-08`, `seed=42`, `11,922` observed rows). Full methodology, baselines, ablations, and limitations are in [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md).
+Latest tuned ML evaluation (Packages C–D verification, 2026-12-11): [`experiments/ml_remediation_results.json`](experiments/ml_remediation_results.json) (fixed synthetic dataset ending `2026-12-08`, `seed=42`, `--tune` Optuna 8 trials, Split-CQR calibration). Full methodology, baselines, ablations, and limitations are in [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md).
 
-| Horizon | LightGBM MAE | Seasonal Naive MAE | 80% Interval Coverage |
-|---|---:|---:|---:|
-| **7d** | **3.6222** | 4.3907 | 0.7857 |
-| **14d** | **3.0314** | 4.4075 | **0.8128** |
-| **28d** | **2.9918** | 4.3314 | 0.7787 |
+| Horizon | LightGBM + CQR MAE | Seasonal Naive MAE | 80% Interval Coverage | WRMSSE |
+|---|---:|---:|---:|---:|
+| **7d** | **3.6222** | 4.3907 | 0.7879 | 1.0471 |
+| **14d** | **3.0314** | 4.4075 | **0.8479** | **0.6529** |
+| **28d** | **3.0007** | 4.3314 | 0.7871 | **0.6495** |
+
+- **M5-Schema Verification ([`experiments/m5_benchmark_results.json`](experiments/m5_benchmark_results.json)):** `m5_official_files_present: false` (`is_synthetic: true`, M5-schema synthetic verification dataset when Kaggle CSVs are absent) — `WRMSSE: 0.8384`, `MAE: 2.2308`, `80% Coverage: 0.8036`.
+- **Fair Symmetric Constrained Simulation ([`experiments/simulation_benchmark_results.json`](experiments/simulation_benchmark_results.json)):** Across 3 random seeds in the `45M VND` regime with symmetric capacity/budget clipping, `stocky_ml_rop` achieved `stockout_rate: 0.0438`, `fill_rate: 0.9522`, `gross_profit: 142,504,037.57`, while `stocky_ml_opt` achieved `stockout_rate: 0.0578`, `fill_rate: 0.8427`, `gross_profit: 142,015,492.69` (also includes tight `5M VND` budget comparison).
+- **Automated Verification (2026-12-11):** `pytest -q` (**165 passed, 0 failed, 0 skipped**, including live Docker PostgreSQL 16 `:5435` row-lock concurrency test), `ruff check .` (0 errors), Vitest `npm test` (6 passed), `tsc` & ESLint (0 errors), Next.js `npm run build` (19 routes), Playwright E2E `E2E_PASS` (9 fresh screenshots in `docs/screenshots/`).
 
 > **Transparency Note:** Model promotion uses validation metrics only. These synthetic benchmark results do not establish real retailer performance, and the 28-day rolling test windows overlap. Prior simulation savings and optimizer/API latency figures in `experiments/` predate the correctness remediation and should be interpreted as historical runs. See [`docs/REMEDIATION_REPORT.md`](docs/REMEDIATION_REPORT.md) for full details.
 

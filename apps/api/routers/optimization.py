@@ -19,6 +19,7 @@ from packages.domain.models import (
     OptimizationRun,
     Organization,
     Product,
+    PurchaseOrder,
     SalesDaily,
     Scenario,
     SimulationRun,
@@ -34,7 +35,12 @@ from packages.optimization.formulation import (
 )
 from packages.optimization.validator import validate_solution
 from packages.simulation.comparator import compare_all_policies
-from packages.simulation.simulator import SimBatch, SimSKUConfig, SimulationConfig
+from packages.simulation.simulator import (
+    SimBatch,
+    SimOrderPipelineItem,
+    SimSKUConfig,
+    SimulationConfig,
+)
 
 router = APIRouter(tags=["optimization_simulation_scenarios"])
 
@@ -50,6 +56,7 @@ class OptimizationRunRequest(BaseModel):
     lead_time_delta_days: int = Field(default=0, ge=-5, le=30)
     cost_multiplier: float = Field(default=1.0, ge=0.2, le=5.0)
     price_multiplier: float = Field(default=1.0, ge=0.2, le=5.0)
+    time_indexed: bool = True
 
 
 class SimulationRunRequest(BaseModel):
@@ -116,13 +123,16 @@ def execute_optimization_for_org(
         .limit(1)
     )
     fc_sums: dict[tuple[str, str], tuple[float, float, float]] = {}
+    fc_daily: dict[tuple[str, str], tuple[list[float], list[float], list[float]]] = {}
     if latest_origin:
         fc_rows = db.scalars(
-            select(Forecast).where(
+            select(Forecast)
+            .where(
                 Forecast.organization_id == organization_id,
                 Forecast.origin_date == latest_origin,
                 Forecast.horizon_day <= req.horizon_days,
             )
+            .order_by(Forecast.horizon_day.asc())
         ).all()
         tmp: dict[tuple[str, str], list[Forecast]] = {}
         for f in fc_rows:
@@ -133,9 +143,31 @@ def execute_optimization_for_org(
                 sum(f.p50 for f in flist),
                 sum(f.p90 for f in flist),
             )
+            fc_daily[k] = (
+                [f.p10 for f in flist],
+                [f.p50 for f in flist],
+                [f.p90 for f in flist],
+            )
+
+    today_ref = datetime.now(UTC).date()
+    open_pos = db.scalars(
+        select(PurchaseOrder).where(
+            PurchaseOrder.organization_id == organization_id,
+            PurchaseOrder.status.in_(("ordered", "partially_received")),
+        )
+    ).all()
+    open_sched: dict[tuple[str, str], dict[int, int]] = {}
+    for po in open_pos:
+        arr_day = max(0, (po.expected_delivery_date - today_ref).days) if po.expected_delivery_date else 2
+        for po_it in po.items:
+            rem_q = max(0, po_it.ordered_qty - po_it.received_qty)
+            if rem_q > 0:
+                k_sched = (po.store_id, po_it.product_id)
+                bucket = open_sched.setdefault(k_sched, {})
+                bucket[arr_day] = bucket.get(arr_day, 0) + rem_q
 
     # Fallback historical mean when forecasts haven't been generated yet
-    cutoff = datetime.now(UTC).date() - timedelta(days=30)
+    cutoff = today_ref - timedelta(days=30)
     sales_rows = db.scalars(
         select(SalesDaily).where(
             SalesDaily.organization_id == organization_id,
@@ -151,6 +183,10 @@ def execute_optimization_for_org(
         key = (store.id, prod.id)
         if key in fc_sums:
             p10_h, p50_h, p90_h = fc_sums[key]
+            raw_d10, raw_d50, raw_d90 = fc_daily[key]
+            d10_series = [v * req.demand_multiplier for v in raw_d10]
+            d50_series = [v * req.demand_multiplier for v in raw_d50]
+            d90_series = [v * req.demand_multiplier for v in raw_d90]
         else:
             vals = hist_daily.get(key, [])
             mean_d = float(np.mean(vals)) if vals else 0.0
@@ -158,6 +194,10 @@ def execute_optimization_for_org(
             p50_h = mean_d * req.horizon_days
             p10_h = max(0.0, p50_h - 1.28 * std_d * np.sqrt(req.horizon_days))
             p90_h = p50_h + 1.28 * std_d * np.sqrt(req.horizon_days)
+            d50_series = [mean_d * req.demand_multiplier] * req.horizon_days
+            # Day-specific interval width grows as sqrt(h)
+            d10_series = [max(0.0, (mean_d - 1.28 * std_d * np.sqrt(h + 1) / np.sqrt(req.horizon_days)) * req.demand_multiplier) for h in range(req.horizon_days)]
+            d90_series = [(mean_d + 1.28 * std_d * np.sqrt(h + 1) / np.sqrt(req.horizon_days)) * req.demand_multiplier for h in range(req.horizon_days)]
 
         p10_h *= req.demand_multiplier
         p50_h *= req.demand_multiplier
@@ -167,6 +207,22 @@ def execute_optimization_for_org(
         lt = max(1, prod.lead_time_days + req.lead_time_delta_days)
         unit_cost = (prod.purchasing_cost * Decimal(str(req.cost_multiplier))).quantize(Decimal("0.01"))
         selling_price = (prod.selling_price * Decimal(str(req.price_multiplier))).quantize(Decimal("0.01"))
+
+        sched_for_item = None
+        if key in open_sched and snap.incoming_qty > 0:
+            raw_sched = open_sched[key]
+            # Clamp to snap.incoming_qty so validator passes if POs drifted from snapshot
+            rem_cap = snap.incoming_qty
+            clamped: dict[int, int] = {}
+            for day_k in sorted(raw_sched):
+                if rem_cap <= 0:
+                    break
+                take = min(rem_cap, raw_sched[day_k])
+                if take > 0:
+                    clamped[day_k] = take
+                    rem_cap -= take
+            if clamped:
+                sched_for_item = clamped
 
         opt_inputs.append(
             OptimizationItemInput(
@@ -192,6 +248,10 @@ def execute_optimization_for_org(
                 shelf_life_days=prod.shelf_life_days,
                 unit_volume=float(prod.unit_volume_score),
                 supplier_min_order_value=sup.min_order_value if sup else Decimal("0.00"),
+                daily_demand_p10=d10_series,
+                daily_demand_p50=d50_series,
+                daily_demand_p90=d90_series,
+                scheduled_receipts_by_day=sched_for_item,
             )
         )
 
@@ -202,6 +262,7 @@ def execute_optimization_for_org(
         service_level_target=req.service_level_target,
         holding_cost_rate_annual=holding_rate,
         mode=req.mode,
+        time_indexed=req.time_indexed,
     )
     try:
         solved = solve_purchasing_plan(opt_inputs, cfg)
@@ -283,6 +344,8 @@ def execute_optimization_for_org(
         "optimization_run_id": run_id,
         "status": solved["status"],
         "mode": req.mode,
+        "formulation_type": solved.get("formulation_type", "time_indexed_milp" if req.time_indexed else "aggregate_milp"),
+        "pre_lead_time_shortage_units": solved.get("pre_lead_time_shortage_units", 0.0),
         "budget_limit": float(req.budget_limit),
         "total_allocated_cost": float(solved["total_allocated_cost"]),
         "warehouse_capacity_units": cap,
@@ -316,15 +379,20 @@ def run_optimization(
 @router.get("/recommendations")
 def list_latest_recommendations(
     action: str | None = None,
+    store_id: str | None = None,
     current_user: CurrentUser = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    latest_run = db.scalar(
+    latest_run_stmt = (
         select(OptimizationRun)
         .where(OptimizationRun.organization_id == current_user.organization_id)
         .order_by(OptimizationRun.created_at.desc())
-        .limit(1)
     )
+    if store_id:
+        latest_run_stmt = latest_run_stmt.where(
+            (OptimizationRun.store_id == store_id) | (OptimizationRun.store_id.is_(None))
+        )
+    latest_run = db.scalar(latest_run_stmt.limit(1))
     if not latest_run:
         return {"run": None, "recommendations": []}
 
@@ -340,6 +408,8 @@ def list_latest_recommendations(
     )
     if action:
         stmt = stmt.where(InventoryRecommendation.action == action)
+    if store_id:
+        stmt = stmt.where(InventoryRecommendation.store_id == store_id)
     rows = db.execute(stmt.order_by(InventoryRecommendation.priority_score.desc())).all()
 
     return {
@@ -449,6 +519,22 @@ def execute_simulation_for_org(
     ):
         fc_by_key.setdefault((f.store_id, f.product_id), []).append(f)
 
+    open_pos_sim = db.scalars(
+        select(PurchaseOrder).where(
+            PurchaseOrder.organization_id == organization_id,
+            PurchaseOrder.status.in_(("ordered", "partially_received")),
+        )
+    ).all()
+    open_sim_pipeline: dict[tuple[str, str], list[SimOrderPipelineItem]] = {}
+    for po in open_pos_sim:
+        arr_day = max(0, (po.expected_delivery_date - today).days) if po.expected_delivery_date else 2
+        for po_it in po.items:
+            rem_q = max(0, po_it.ordered_qty - po_it.received_qty)
+            if rem_q > 0:
+                open_sim_pipeline.setdefault((po.store_id, po_it.product_id), []).append(
+                    SimOrderPipelineItem(arrival_day=arr_day, qty=rem_q)
+                )
+
     sku_configs: list[SimSKUConfig] = []
     demand_matrix: dict[str, list[float]] = {}
     hist_stats: dict[str, dict[str, float]] = {}
@@ -487,6 +573,16 @@ def execute_simulation_for_org(
         if initial_batches and sum(b.remaining_qty for b in initial_batches) != snap.on_hand_qty:
             raise HTTPException(status_code=400, detail=f"Reconcile batch and snapshot inventory for {sim_key} before simulation.")
 
+        init_pipe = list(open_sim_pipeline.get(key, []))
+        scheduled_sum = sum(p.qty for p in init_pipe)
+        if snap.incoming_qty > scheduled_sum:
+            init_pipe.append(
+                SimOrderPipelineItem(
+                    arrival_day=max(1, prod.lead_time_days // 2),
+                    qty=snap.incoming_qty - scheduled_sum,
+                )
+            )
+
         sku_configs.append(
             SimSKUConfig(
                 sku=sim_key,
@@ -502,6 +598,9 @@ def execute_simulation_for_org(
                 is_perishable=prod.is_perishable,
                 shelf_life_days=prod.shelf_life_days,
                 initial_batches=initial_batches,
+                unit_volume=float(prod.unit_volume_score),
+                initial_incoming_pipeline=init_pipe,
+                initial_backorder=snap.reserved_qty if req.allow_backorders else 0,
             )
         )
 
@@ -532,7 +631,8 @@ def execute_simulation_for_org(
         "missing_sales_days": "assumed_zero_recorded_sales",
         "missing_forecasts": "pre_replay_historical_mean_and_mean_plus_1.28_std",
         "missing_prior_history": "zero_demand_baseline",
-        "limitations": "Controlled scenario using current stock and batch ages with past recorded sales; not historical inventory reconstruction or uncensored demand. Missing forecasts use historical baselines, so ML policy names do not establish ML benefit. Existing incoming/reserved snapshot quantities are not modeled as scheduled deliveries/backlog.",
+        "symmetric_constraints": "All 5 replenishment policies obey identical budget_per_cycle and warehouse_capacity_units caps.",
+        "limitations": "Controlled scenario using current stock, open incoming PO pipeline, and batch ages with past recorded sales; not historical inventory reconstruction or uncensored demand.",
     }
 
     sim_id = None

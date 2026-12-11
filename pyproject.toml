@@ -15,6 +15,7 @@ dependencies = [
     "scipy>=1.13.1,<1.15",
     "scikit-learn>=1.5.1,<1.6",
     "lightgbm>=4.5.0,<4.6",
+    "optuna>=4.0.0,<4.3",
     "shap>=0.46.0,<0.47",
     "mlflow>=2.16.0,<2.20",
     "ortools>=9.11.4210,<9.12",

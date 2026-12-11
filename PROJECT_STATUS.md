@@ -1,7 +1,11 @@
 # Stocky Project Status
 
-**Last Updated:** 2026-12-09
-**Current Phase:** Verified remediation package prepared — original audit reconciliation and independent re-evaluation pending
+**Last Updated:** 2026-12-11
+**Current Phase:** Packages A–D implemented and fully verified (including live Docker Compose PostgreSQL 16 + Redis + Celery + Web stack)
+
+> **v2.0 Package A–D Summary (2026-12-11):** Completed enterprise UI/UX depth + Vitest suite (**Package A**), multi-period Time-Indexed MILP + symmetric constrained simulator (**Package B**), Split-CQR + Croston SBA / TSB + Optuna tuning + WRMSSE + M5-schema pipeline verification (**Package C**), and Refresh Token cookie rotation + `SELECT ... FOR UPDATE` row locks + Redis rate limiting + hardened CI (**Package D**).
+>
+> Prior 2026-12-09 Remediation Summary: Verified remediation package prepared — original audit reconciliation and independent re-evaluation pending
 
 ## Recruitment remediation (2026-12-09)
 
@@ -31,7 +35,14 @@
 - [x] Core app starts cleanly and seeds deterministic demo data without external credentials
 - [x] ML leakage, quantile ordering, optimization constraints, simulator conservation, PO lifecycle, RBAC/isolation, Copilot HITL/security tests pass
 - [x] Corrected ML benchmark rerun twice and current-stock simulation smoke executed
-- [x] Live Docker Compose stack (`postgres:5435`, `redis:6379`, `api:8010`, `worker` Celery, `web:3000`) built, migrated via Alembic to PostgreSQL 16, seeded, and verified healthy
+- [x] Live Docker Compose stack (`postgres:5435`, `redis:6379`, `api:8010`, `worker` Celery, `web:3000`) built, migrated via Alembic to PostgreSQL 16, seeded, and verified healthy *(on 2026-12-09 baseline)*
+- [x] **Packages A–D Local Verification (2026-12-11):**
+  - Alembic migration `a2b4c6d8e0f1_add_refresh_tokens.py` applied cleanly to local SQLite; `scripts/seed_demo.py` completed cleanly (`v20261211_015019`, 2016 forecasts, MILP optimal cost `4,999,800.0`)
+  - Backend: `.venv\Scripts\python.exe -m ruff check .` (0 errors); `.venv\Scripts\python.exe -m pytest -q` (**165 passed, 0 failed, 0 skipped** — including live PostgreSQL 16 `SELECT ... FOR UPDATE` concurrency lock verification on `localhost:5435`)
+  - Frontend (`apps/web`): `npm test` (Vitest 3 files, 6 passed), `npx tsc --noEmit` (0 errors), `npm run lint` (0 errors), `NEXT_PUBLIC_API_URL=http://localhost:8010/api/v1 npm run build` (19 routes built)
+  - Playwright E2E (`tests/e2e/e2e_workflow_and_screenshots.mjs`): `E2E_PASS` across 9 fresh screenshots in `docs/screenshots/` (2 expected pre-login session console errors: `401`/`404`)
+  - ML & Simulation Benchmarks: refreshed `experiments/ml_remediation_results.json` (`--tune`, 8 Optuna trials), `experiments/simulation_benchmark_results.json` (symmetric 5-policy comparison), and `experiments/m5_benchmark_results.json` (synthetic M5-schema verification; `m5_official_files_present: false`)
+- [x] Docker Desktop live rebuild & `postgres:5435` concurrency test verified (`stocky-postgres-1`, `stocky-redis-1`, `stocky-api-1`, `stocky-worker-1`, `stocky-web-1` healthy; Alembic at `a2b4c6d8e0f1 (head)`; `GET /api/v1/health/ready` connected; `http://localhost:3000` returns `200`)
 - [ ] Original recruitment audit findings/rubric/core gates reconciled (reports absent)
 - [ ] Independent recruitment re-evaluation completed
 

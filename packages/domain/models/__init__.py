@@ -15,7 +15,7 @@ from packages.domain.models.analytics import (
     Scenario,
     SimulationRun,
 )
-from packages.domain.models.core import Organization, Store, User
+from packages.domain.models.core import Organization, RefreshToken, Store, User
 from packages.domain.models.operations import (
     AuditLog,
     BackgroundJob,
@@ -42,6 +42,7 @@ from packages.domain.models.retail import (
 __all__ = [
     "Organization",
     "User",
+    "RefreshToken",
     "Store",
     "ProductCategory",
     "Supplier",

@@ -31,6 +31,53 @@ jobs:
           DATABASE_URL: sqlite:///./ci_test.db
         run: pytest -v
 
+  postgres-redis-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: stocky
+          POSTGRES_PASSWORD: stocky_dev_password
+          POSTGRES_DB: stocky
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-lock.txt
+          pip install --no-deps -e ".[dev]"
+      - name: Migrate PostgreSQL schema
+        env:
+          DATABASE_URL: postgresql+psycopg://stocky:stocky_dev_password@localhost:5432/stocky
+        run: alembic upgrade head
+      - name: Run PostgreSQL & Redis concurrency hardening tests
+        env:
+          APP_ENV: test
+          DATABASE_URL: sqlite:///./ci_test.db
+          STOCKY_PG_TEST_URL: postgresql+psycopg://stocky:stocky_dev_password@localhost:5432/stocky
+          REDIS_URL: redis://localhost:6379/0
+        run: pytest tests/integration/test_production_hardening.py -v
+
   frontend-checks:
     runs-on: ubuntu-latest
     defaults:
@@ -45,6 +92,8 @@ jobs:
           cache-dependency-path: apps/web/package-lock.json
       - name: Install npm dependencies
         run: npm ci
+      - name: Run frontend unit tests
+        run: npm test
       - name: Lint
         run: npm run lint
       - name: TypeScript typecheck

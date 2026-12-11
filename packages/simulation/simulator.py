@@ -11,6 +11,12 @@ class SimBatch:
 
 
 @dataclass
+class SimOrderPipelineItem:
+    arrival_day: int
+    qty: int
+
+
+@dataclass
 class SimSKUConfig:
     sku: str
     product_id: str
@@ -25,12 +31,9 @@ class SimSKUConfig:
     is_perishable: bool = False
     shelf_life_days: int | None = None
     initial_batches: list[SimBatch] = field(default_factory=list)
-
-
-@dataclass
-class SimOrderPipelineItem:
-    arrival_day: int
-    qty: int
+    unit_volume: float = 1.0
+    initial_incoming_pipeline: list[SimOrderPipelineItem] = field(default_factory=list)
+    initial_backorder: int = 0
 
 
 @dataclass
@@ -43,6 +46,75 @@ class SimulationConfig:
     allow_backorders: bool = False
     lead_time_jitter_prob: float = 0.0
     demand_multiplier: float = 1.0
+    enforce_constraints_all_policies: bool = True
+
+
+def _enforce_cycle_constraints(
+    orders_today: dict[str, int],
+    sku_configs: list[SimSKUConfig],
+    batches_by_sku: dict[str, list[SimBatch]],
+    pipeline_by_sku: dict[str, list[SimOrderPipelineItem]],
+    sim_config: SimulationConfig,
+) -> tuple[dict[str, int], bool]:
+    """Enforces budget_per_cycle and warehouse_capacity_units symmetrically on any replenishment policy."""
+    normalized = {cfg.sku: max(0, int(orders_today.get(cfg.sku, 0))) for cfg in sku_configs}
+    total_cost = sum(
+        (cfg.unit_cost * Decimal(normalized[cfg.sku])).quantize(Decimal("0.01"))
+        for cfg in sku_configs
+    )
+    current_volume = sum(
+        (
+            sum(b.remaining_qty for b in batches_by_sku[cfg.sku])
+            + sum(p.qty for p in pipeline_by_sku[cfg.sku])
+        )
+        * cfg.unit_volume
+        for cfg in sku_configs
+    )
+    added_volume = sum(normalized[cfg.sku] * cfg.unit_volume for cfg in sku_configs)
+
+    if total_cost <= sim_config.budget_per_cycle and current_volume + added_volume <= sim_config.warehouse_capacity_units + 1e-6:
+        return normalized, False
+
+    rem_budget = max(Decimal("0.00"), sim_config.budget_per_cycle)
+    rem_volume = max(0.0, float(sim_config.warehouse_capacity_units) - current_volume)
+    clipped: dict[str, int] = {cfg.sku: 0 for cfg in sku_configs}
+
+    # Prioritize SKUs with lowest current inventory cover ratio
+    prioritized = sorted(
+        sku_configs,
+        key=lambda c: (
+            (
+                sum(b.remaining_qty for b in batches_by_sku[c.sku])
+                + sum(p.qty for p in pipeline_by_sku[c.sku])
+            )
+            / max(1, c.reorder_threshold),
+            c.sku,
+        ),
+    )
+
+    for cfg in prioritized:
+        q_target = normalized[cfg.sku]
+        if q_target <= 0:
+            continue
+        pack = max(1, cfg.order_pack_size)
+        moq = max(1, cfg.min_order_qty)
+
+        max_by_vol = int(rem_volume / max(cfg.unit_volume, 1e-6))
+        if cfg.unit_cost > Decimal("0"):
+            max_by_budget = int(rem_budget / cfg.unit_cost)
+        else:
+            max_by_budget = q_target
+
+        feasible_raw = min(q_target, max_by_vol, max_by_budget)
+        q_alloc = (feasible_raw // pack) * pack
+        if 0 < q_alloc < moq:
+            q_alloc = 0
+        if q_alloc > 0:
+            clipped[cfg.sku] = q_alloc
+            rem_budget -= (cfg.unit_cost * Decimal(q_alloc)).quantize(Decimal("0.01"))
+            rem_volume = max(0.0, rem_volume - q_alloc * cfg.unit_volume)
+
+    return clipped, clipped != normalized
 
 
 def run_daily_simulation(
@@ -58,7 +130,6 @@ def run_daily_simulation(
     """
     daily_holding_rate = sim_config.holding_cost_rate_annual / 365.0
 
-    # Per-SKU mutable state
     batches_by_sku: dict[str, list[SimBatch]] = {}
     pipeline_by_sku: dict[str, list[SimOrderPipelineItem]] = {}
     backorder_by_sku: dict[str, int] = {}
@@ -68,6 +139,8 @@ def run_daily_simulation(
             raise ValueError(f"Negative initial inventory for {cfg.sku}")
         if cfg.initial_batches and sum(b.remaining_qty for b in cfg.initial_batches) != cfg.initial_on_hand:
             raise ValueError(f"initial_batches must equal initial_on_hand for {cfg.sku}")
+        if any(p.qty < 0 or p.arrival_day < 0 for p in cfg.initial_incoming_pipeline):
+            raise ValueError(f"Invalid initial_incoming_pipeline for {cfg.sku}")
         if cfg.initial_batches:
             batches_by_sku[cfg.sku] = [
                 SimBatch(remaining_qty=b.remaining_qty, days_left=b.days_left)
@@ -83,8 +156,12 @@ def run_daily_simulation(
             ]
         else:
             batches_by_sku[cfg.sku] = []
-        pipeline_by_sku[cfg.sku] = []
-        backorder_by_sku[cfg.sku] = 0
+        pipeline_by_sku[cfg.sku] = [
+            SimOrderPipelineItem(arrival_day=p.arrival_day, qty=p.qty)
+            for p in cfg.initial_incoming_pipeline
+            if p.qty > 0
+        ]
+        backorder_by_sku[cfg.sku] = max(0, int(cfg.initial_backorder)) if sim_config.allow_backorders else 0
 
     total_demand_units = 0.0
     total_sold_units = 0.0
@@ -93,6 +170,7 @@ def run_daily_simulation(
     total_sku_days = len(sku_configs) * sim_config.horizon_days
     days_with_any_stockout = 0
     total_waste_units = 0
+    constraint_clipped_events = 0
 
     total_purchasing_cost = Decimal("0.00")
     total_holding_cost = Decimal("0.00")
@@ -145,15 +223,18 @@ def run_daily_simulation(
 
         # 2) Deplete daily demand via FEFO
         for cfg in sku_configs:
-            # Stock already expired at the opening of the day is never sellable.
-            expired = sum(b.remaining_qty for b in batches_by_sku[cfg.sku]
-                          if b.days_left is not None and b.days_left <= 0)
-            batches_by_sku[cfg.sku] = [b for b in batches_by_sku[cfg.sku]
-                                      if b.days_left is None or b.days_left > 0]
+            expired = sum(
+                b.remaining_qty
+                for b in batches_by_sku[cfg.sku]
+                if b.days_left is not None and b.days_left <= 0
+            )
+            batches_by_sku[cfg.sku] = [
+                b for b in batches_by_sku[cfg.sku] if b.days_left is None or b.days_left > 0
+            ]
             raw_d = demand_matrix.get(cfg.sku, [])
             d_val = float(raw_d[day]) * sim_config.demand_multiplier if day < len(raw_d) else 0.0
             dem_int = max(0, int(round(d_val)))
-            total_demand_units += dem_int  # Count each customer's demand exactly once.
+            total_demand_units += dem_int
             if sim_config.allow_backorders:
                 dem_int += backorder_by_sku[cfg.sku]
                 backorder_by_sku[cfg.sku] = 0
@@ -162,7 +243,6 @@ def run_daily_simulation(
             sold = min(avail_oh, dem_int)
             shortfall = dem_int - sold
 
-            # Consume FEFO
             to_consume = sold
             for b in batches_by_sku[cfg.sku]:
                 if to_consume <= 0:
@@ -207,7 +287,6 @@ def run_daily_simulation(
             day_end_total += end_oh
             daily_inventory_sum += end_oh
 
-            # Runtime guards must remain active when Python runs with -O.
             if end_oh < 0:
                 raise AssertionError(f"Negative inventory detected for {cfg.sku} on day {day}")
             if start_by_sku[cfg.sku] + arrived_today[cfg.sku] - sold - expired != end_oh:
@@ -231,11 +310,16 @@ def run_daily_simulation(
         }
         observed_demand = {sku: list(series[:day + 1]) for sku, series in demand_matrix.items()}
         orders_today: dict[str, int] = policy_fn(day, sku_configs, state_snapshot, observed_demand, sim_config)
+        if sim_config.enforce_constraints_all_policies:
+            orders_today, was_clipped = _enforce_cycle_constraints(
+                orders_today, sku_configs, batches_by_sku, pipeline_by_sku, sim_config
+            )
+            if was_clipped:
+                constraint_clipped_events += 1
+
         for cfg in sku_configs:
             q = max(0, int(orders_today.get(cfg.sku, 0)))
             if q > 0:
-                # Common random shock for the same SKU/day, independent of which
-                # other orders a competing policy places or of SKU iteration order.
                 shock = random.Random(f"{sim_config.random_seed}:{cfg.sku}:{day}").random()
                 extra_delay = int(shock < sim_config.lead_time_jitter_prob)
                 arrival = day + max(1, cfg.lead_time_days) + extra_delay
@@ -285,6 +369,7 @@ def run_daily_simulation(
             "total_operational_cost": float(total_operational_cost),
             "estimated_revenue": float(total_revenue),
             "estimated_gross_profit": float(est_gross_profit),
+            "constraint_clipped_events": constraint_clipped_events,
         },
         "trajectory": trajectory,
         "is_simulated_notice": "Simulated metrics reflect configured assumptions and synthetic/historical replay, not confirmed real-world savings.",

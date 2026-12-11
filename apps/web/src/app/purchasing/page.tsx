@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useWorkspace } from "@/components/Providers";
 import { apiFetch } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Card, ConfirmDialog, ErrorState, KpiCard, LoadingState, StatusBadge } from "@/components/ui";
@@ -40,6 +41,7 @@ interface RecommendationsResponse {
 
 export default function PurchasingPage() {
   const { locale, formatMoney } = useI18n();
+  const { selectedStoreId } = useWorkspace();
   const isVi = locale === "vi";
   const router = useRouter();
   const qc = useQueryClient();
@@ -47,12 +49,16 @@ export default function PurchasingPage() {
   const [budget, setBudget] = useState("5000000");
   const [horizon, setHorizon] = useState("14");
   const [mode, setMode] = useState<"deterministic" | "stochastic">("deterministic");
+  const [timeIndexed, setTimeIndexed] = useState(true);
   const [running, setRunning] = useState(false);
   const [confirmDraft, setConfirmDraft] = useState(false);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ["recommendations"],
-    queryFn: () => apiFetch<RecommendationsResponse>("/recommendations"),
+    queryKey: ["recommendations", selectedStoreId],
+    queryFn: () =>
+      apiFetch<RecommendationsResponse>(
+        `/recommendations${selectedStoreId ? `?store_id=${encodeURIComponent(selectedStoreId)}` : ""}`
+      ),
   });
 
   const runOptimization = async (e: React.FormEvent) => {
@@ -65,7 +71,9 @@ export default function PurchasingPage() {
           budget_limit: Number(budget),
           horizon_days: Number(horizon),
           mode,
+          time_indexed: timeIndexed,
           service_level_target: 0.95,
+          store_id: selectedStoreId || null,
         }),
       });
       await qc.invalidateQueries({ queryKey: ["recommendations"] });
@@ -100,15 +108,18 @@ export default function PurchasingPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold">{isVi ? "Trí tuệ Mua hàng (OR-Tools MILP)" : "Purchasing Intelligence (OR-Tools MILP)"}</h1>
-        {run && reorderRecs.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setConfirmDraft(true)}
-            className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
-          >
-            {isVi ? "Tạo Đơn đặt hàng nháp (theo NCC)" : "Create Draft Purchase Orders"}
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          <StatusBadge label={timeIndexed ? "Time-Indexed Multi-Period MILP" : "Aggregate MILP"} variant="blue" />
+          {run && reorderRecs.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setConfirmDraft(true)}
+              className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              {isVi ? "Tạo Đơn đặt hàng nháp (theo NCC)" : "Create Draft Purchase Orders"}
+            </button>
+          )}
+        </div>
       </div>
 
       <Card>
@@ -127,6 +138,10 @@ export default function PurchasingPage() {
               <option value="deterministic">Deterministic (P50)</option>
               <option value="stochastic">Stochastic (P10/P50/P90)</option>
             </select>
+            <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-zinc-300">
+              <input type="checkbox" checked={timeIndexed} onChange={(e) => setTimeIndexed(e.target.checked)} />
+              <span>Time-Indexed Multi-Period</span>
+            </label>
           </div>
           <button type="submit" disabled={running} className="rounded-lg bg-slate-900 py-2.5 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-zinc-100 dark:text-zinc-900">
             {running ? (isVi ? "Đang giải MILP..." : "Solving...") : (isVi ? "Chạy tối ưu OR-Tools" : "Run OR-Tools Optimizer")}

@@ -1,13 +1,15 @@
 from decimal import Decimal
 from typing import Literal
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from apps.api.deps import CurrentUser, get_current_user, require_roles
 from packages.domain.audit import record_audit_log
+from packages.domain.config import get_settings
 from packages.domain.db import get_db
 from packages.domain.models import Organization, User
 from packages.domain.security import UserRole, hash_password
@@ -56,6 +58,20 @@ class OrgUserRead(BaseModel):
     role: str
     is_active: bool
     preferred_locale: str
+
+
+class OrgUserUpdate(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    role: Literal["org_admin", "store_manager", "inventory_staff", "analyst"] | None = None
+    is_active: bool | None = None
+    preferred_locale: Literal["vi", "en"] | None = None
+
+
+class LLMConfigPayload(BaseModel):
+    provider: Literal["none", "ollama", "openai"] = "none"
+    base_url: str = Field(default="http://localhost:11434/v1", max_length=300)
+    model: str = Field(default="qwen2.5:7b", max_length=120)
+    api_key: str | None = Field(default=None, max_length=300)
 
 
 @router.get("/current", response_model=OrganizationRead)
@@ -183,3 +199,158 @@ def create_org_user(
         is_active=user.is_active,
         preferred_locale=user.preferred_locale,
     )
+
+
+@router.patch("/users/{user_id}", response_model=OrgUserRead)
+def update_org_user(
+    user_id: str,
+    payload: OrgUserUpdate,
+    current_user: CurrentUser = Depends(require_roles(UserRole.ORG_ADMIN.value)),
+    db: Session = Depends(get_db),
+):
+    target = db.get(User, user_id)
+    if not target or target.organization_id != current_user.organization_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    updates = payload.model_dump(exclude_unset=True)
+    removing_admin = (
+        target.role == UserRole.ORG_ADMIN.value
+        and target.is_active
+        and (
+            ("role" in updates and updates["role"] != UserRole.ORG_ADMIN.value)
+            or ("is_active" in updates and updates["is_active"] is False)
+        )
+    )
+    if removing_admin:
+        active_admins = (
+            db.scalar(
+                select(func.count()).select_from(User).where(
+                    User.organization_id == current_user.organization_id,
+                    User.role == UserRole.ORG_ADMIN.value,
+                    User.is_active == True,  # noqa: E712
+                )
+            )
+            or 0
+        )
+        if active_admins <= 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Organization must retain at least one active org_admin.",
+            )
+
+    for k, v in updates.items():
+        setattr(target, k, v)
+
+    record_audit_log(
+        db,
+        organization_id=current_user.organization_id,
+        user_id=current_user.id,
+        action="user.update",
+        entity_type="user",
+        entity_id=target.id,
+        details={"updated_fields": list(updates.keys()), "role": target.role, "is_active": target.is_active},
+    )
+    db.commit()
+    db.refresh(target)
+    return OrgUserRead(
+        id=target.id,
+        email=target.email,
+        full_name=target.full_name,
+        role=target.role,
+        is_active=target.is_active,
+        preferred_locale=target.preferred_locale,
+    )
+
+
+def _read_llm_settings(org: Organization) -> dict:
+    settings = get_settings()
+    raw = (org.settings_json or {}).get("llm") or {}
+    return {
+        "provider": raw.get("provider") or settings.llm_provider,
+        "base_url": raw.get("base_url") or settings.llm_base_url,
+        "model": raw.get("model") or settings.llm_model,
+        "has_api_key": bool(raw.get("api_key") or settings.llm_api_key),
+    }
+
+
+@router.get("/llm-config")
+def get_org_llm_config(
+    current_user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    org = db.get(Organization, current_user.organization_id)
+    if not org:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found.")
+    return _read_llm_settings(org)
+
+
+@router.put("/llm-config")
+def save_org_llm_config(
+    payload: LLMConfigPayload,
+    current_user: CurrentUser = Depends(require_roles(UserRole.ORG_ADMIN.value, UserRole.STORE_MANAGER.value)),
+    db: Session = Depends(get_db),
+):
+    org = db.get(Organization, current_user.organization_id)
+    if not org:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found.")
+    merged = dict(org.settings_json or {})
+    prev_llm = dict(merged.get("llm") or {})
+    new_llm = {
+        "provider": payload.provider,
+        "base_url": payload.base_url.strip(),
+        "model": payload.model.strip(),
+        "api_key": payload.api_key if payload.api_key is not None else prev_llm.get("api_key", ""),
+    }
+    merged["llm"] = new_llm
+    org.settings_json = merged
+    record_audit_log(
+        db,
+        organization_id=org.id,
+        user_id=current_user.id,
+        action="organization.llm_config.update",
+        entity_type="organization",
+        entity_id=org.id,
+        details={"provider": new_llm["provider"], "base_url": new_llm["base_url"], "model": new_llm["model"]},
+    )
+    db.commit()
+    db.refresh(org)
+    return _read_llm_settings(org)
+
+
+@router.post("/llm-config/test")
+def test_org_llm_config(
+    payload: LLMConfigPayload,
+    current_user: CurrentUser = Depends(require_roles(UserRole.ORG_ADMIN.value, UserRole.STORE_MANAGER.value)),
+    db: Session = Depends(get_db),
+):
+    org = db.get(Organization, current_user.organization_id)
+    if payload.provider == "none":
+        return {
+            "ok": True,
+            "provider": "none",
+            "mode": "deterministic_fallback",
+            "message": "Deterministic offline tool router is active (zero external API required).",
+        }
+    saved_key = ((org.settings_json or {}).get("llm") or {}).get("api_key", "") if org else ""
+    api_key = payload.api_key if payload.api_key else (saved_key or get_settings().llm_api_key or "ollama")
+    base = payload.base_url.rstrip("/")
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    try:
+        resp = httpx.get(f"{base}/models", headers=headers, timeout=4.0)
+        resp.raise_for_status()
+        body = resp.json() if resp.content else {}
+        models_found = [m.get("id") for m in body.get("data", []) if isinstance(m, dict) and m.get("id")]
+        return {
+            "ok": True,
+            "provider": payload.provider,
+            "mode": "live_endpoint",
+            "models_sample": models_found[:8],
+            "message": f"Connected to {payload.provider} endpoint ({len(models_found)} models listed).",
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "provider": payload.provider,
+            "mode": "fallback_on_error",
+            "message": f"Endpoint unreachable ({exc}). Copilot will safely fall back to deterministic mode.",
+        }

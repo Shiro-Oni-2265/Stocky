@@ -36,6 +36,8 @@ class TrainModelRequest(BaseModel):
     horizon_days: int = Field(default=28, ge=7, le=28)
     random_seed: int = Field(default=42, ge=0, le=999999)
     run_async: bool = False
+    tune_hyperparameters: bool = False
+    n_tuning_trials: int = Field(default=8, ge=3, le=25)
 
 
 class GenerateForecastsRequest(BaseModel):
@@ -118,6 +120,8 @@ def train_and_generate_for_org(
     random_seed: int = 42,
     store_id: str | None = None,
     product_id: str | None = None,
+    tune_hyperparameters: bool = False,
+    n_tuning_trials: int = 8,
 ) -> dict[str, Any]:
     sales_df, meta, holidays, promos, stores, prods = _load_forecasting_inputs(db, organization_id)
     if store_id and store_id not in stores:
@@ -133,6 +137,8 @@ def train_and_generate_for_org(
         random_seed=random_seed,
         run_ablation=True,
         run_secondary_model=True,
+        tune_hyperparameters=tune_hyperparameters,
+        n_tuning_trials=n_tuning_trials,
     )
     mv = register_and_log_model(
         db=db,
@@ -240,13 +246,23 @@ def train_forecasting_model(
             payload=payload.model_dump(),
             user_id=current_user.id,
             fn=lambda s, _job: train_and_generate_for_org(
-                s, current_user.organization_id, payload.horizon_days, payload.random_seed
+                s,
+                current_user.organization_id,
+                payload.horizon_days,
+                payload.random_seed,
+                tune_hyperparameters=payload.tune_hyperparameters,
+                n_tuning_trials=payload.n_tuning_trials,
             ),
         )
         return {"mode": "async", "job_id": job.id, "status": job.status}
 
     res = train_and_generate_for_org(
-        db, current_user.organization_id, payload.horizon_days, payload.random_seed
+        db,
+        current_user.organization_id,
+        payload.horizon_days,
+        payload.random_seed,
+        tune_hyperparameters=payload.tune_hyperparameters,
+        n_tuning_trials=payload.n_tuning_trials,
     )
     record_audit_log(
         db,

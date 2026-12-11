@@ -12,32 +12,92 @@ export class ApiError extends Error {
   }
 }
 
+let memoryAccessToken: string | null = null;
+let refreshPromise: Promise<string | null> | null = null;
+
+if (typeof window !== "undefined") {
+  try {
+    localStorage.removeItem("stocky_token");
+  } catch {
+    // Ignore storage unavailability
+  }
+}
+
 export function getAuthToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("stocky_token");
+  return memoryAccessToken;
 }
 
 export function setAuthToken(token: string | null) {
-  if (typeof window === "undefined") return;
-  if (token) localStorage.setItem("stocky_token", token);
-  else localStorage.removeItem("stocky_token");
+  memoryAccessToken = token;
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.removeItem("stocky_token");
+    } catch {
+      // Ignore storage unavailability
+    }
+  }
 }
+
+export async function refreshAccessToken(): Promise<string | null> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!res.ok) {
+        setAuthToken(null);
+        return null;
+      }
+      const body = (await res.json()) as { access_token?: string };
+      if (body?.access_token) {
+        setAuthToken(body.access_token);
+        return body.access_token;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
+}
+
+const NON_REFRESH_PATHS = new Set([
+  "/auth/login",
+  "/auth/register",
+  "/auth/demo-login",
+  "/auth/refresh",
+  "/auth/logout",
+]);
 
 export async function apiFetch<T>(
   path: string,
   options: RequestInit & { rawResponse?: boolean } = {}
 ): Promise<T> {
-  const token = getAuthToken();
-  const headers = new Headers(options.headers || {});
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
+  const execute = async (tokenOverride?: string | null) => {
+    const token = tokenOverride !== undefined ? tokenOverride : getAuthToken();
+    const headers = new Headers(options.headers || {});
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    return fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      credentials: "include",
+      headers,
+    });
+  };
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  let res = await execute();
+  if (res.status === 401 && !NON_REFRESH_PATHS.has(path)) {
+    const nextToken = await refreshAccessToken();
+    if (nextToken) {
+      res = await execute(nextToken);
+    }
+  }
 
   if (options.rawResponse) {
     if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);

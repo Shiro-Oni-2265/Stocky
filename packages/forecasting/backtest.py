@@ -8,7 +8,11 @@ import pandas as pd
 from packages.forecasting.baselines import predict_baselines
 from packages.forecasting.features import FEATURE_COLUMNS, build_training_frame
 from packages.forecasting.lgbm_model import LightGBMQuantileForecaster, train_hist_gb_benchmark
-from packages.forecasting.metrics import compute_all_metrics, compute_segmented_metrics
+from packages.forecasting.metrics import (
+    compute_all_metrics,
+    compute_segmented_metrics,
+    compute_wrmsse,
+)
 
 
 def _compute_naive_scales(sales_df: pd.DataFrame, cutoff_date: date) -> tuple[float, float]:
@@ -34,6 +38,9 @@ def run_rolling_origin_experiment(
     random_seed: int = 42,
     run_ablation: bool = True,
     run_secondary_model: bool = True,
+    tune_hyperparameters: bool = False,
+    n_tuning_trials: int = 8,
+    use_conformal_calibration: bool = True,
 ) -> dict[str, Any]:
     """Executes chronological train/val/test split + rolling-origin backtesting without data leakage.
 
@@ -50,12 +57,9 @@ def run_rolling_origin_experiment(
     min_d = df["sales_date"].min()
     max_d = df["sales_date"].max()
     total_days = (max_d - min_d).days + 1
-    # 28 observed days before first training origin, three full horizon
-    # windows (train/validation/test), and 14 days between test origins.
     if horizon_days < 1 or total_days < 43 + 3 * horizon_days:
         raise ValueError(f"Insufficient history ({total_days} days) for horizon={horizon_days} backtesting.")
 
-    # Test windows overlap when horizon > 14; forecast cases are not IID.
     test_origin_2 = max_d - timedelta(days=horizon_days)
     test_origin_1 = test_origin_2 - timedelta(days=14)
     val_origin = test_origin_1 - timedelta(days=horizon_days)
@@ -85,8 +89,30 @@ def run_rolling_origin_experiment(
         raise ValueError("Chronological target boundaries overlap.")
 
     naive_scale, naive_mse_scale = _compute_naive_scales(df, val_origin)
+    train_sales_for_wrmsse = df[df["sales_date"] <= val_origin]
 
-    forecaster = LightGBMQuantileForecaster(random_seed=random_seed)
+    tuning_info: dict[str, Any] | None = None
+    lgb_kwargs: dict[str, Any] = {}
+    if tune_hyperparameters:
+        from packages.forecasting.tuning import tune_lightgbm_hyperparameters
+
+        tuning_info = tune_lightgbm_hyperparameters(
+            train_frame,
+            val_frame,
+            n_trials=n_tuning_trials,
+            random_seed=random_seed,
+        )
+        lgb_kwargs = {
+            k: v
+            for k, v in tuning_info["best_params"].items()
+            if k in ("n_estimators", "learning_rate", "num_leaves", "min_child_samples", "subsample", "colsample_bytree")
+        }
+
+    forecaster = LightGBMQuantileForecaster(
+        random_seed=random_seed,
+        use_conformal_calibration=use_conformal_calibration,
+        **lgb_kwargs,
+    )
     fit_info = forecaster.fit(train_frame, val_frame)
 
     lgb_test_preds = forecaster.predict(test_frame, apply_fallbacks=True)
@@ -96,7 +122,6 @@ def run_rolling_origin_experiment(
         how="inner",
     )
 
-    # Attach metadata for segmented reporting
     lgb_eval_df["category_name"] = lgb_eval_df["product_id"].map(
         lambda pid: products_meta.get(pid, {}).get("category_name", "Unknown")
     )
@@ -104,21 +129,25 @@ def run_rolling_origin_experiment(
         lambda sid: products_meta.get(sid, {}).get("store_code", sid)
     )
 
-    model_metrics: dict[str, dict[str, float]] = {
-        "lightgbm_quantile": compute_all_metrics(
-            lgb_eval_df, naive_scale=naive_scale, naive_mse_scale=naive_mse_scale
-        )
-    }
+    lgb_metrics = compute_all_metrics(
+        lgb_eval_df, naive_scale=naive_scale, naive_mse_scale=naive_mse_scale
+    )
+    lgb_wrmsse = compute_wrmsse(train_sales_for_wrmsse, lgb_eval_df, products_meta)
+    lgb_metrics["wrmsse"] = lgb_wrmsse["wrmsse"]
+    model_metrics: dict[str, dict[str, float]] = {"lightgbm_quantile": lgb_metrics}
 
-    # Evaluate baselines on identical test origins & rows
     sku_store_pairs = sorted({(r.store_id, r.product_id) for r in test_frame[["store_id", "product_id"]].itertuples()})
     baseline_dfs: dict[str, list[pd.DataFrame]] = {
         "last_value_naive": [],
         "seasonal_naive": [],
         "moving_average_14": [],
+        "croston_sba": [],
+        "tsb_intermittent": [],
     }
     for orig in test_origins:
-        b_preds = predict_baselines(df, sku_store_pairs, origin_date=orig, horizon_days=horizon_days)
+        b_preds = predict_baselines(
+            df, sku_store_pairs, origin_date=orig, horizon_days=horizon_days, include_intermittent=True
+        )
         for b_name, b_df in b_preds.items():
             baseline_dfs[b_name].append(b_df)
 
@@ -129,9 +158,9 @@ def run_rolling_origin_experiment(
             on=["store_id", "product_id", "origin_date", "target_date"],
             how="inner",
         )
-        model_metrics[b_name] = compute_all_metrics(
-            merged_b, naive_scale=naive_scale, naive_mse_scale=naive_mse_scale
-        )
+        bm = compute_all_metrics(merged_b, naive_scale=naive_scale, naive_mse_scale=naive_mse_scale)
+        bm["wrmsse"] = compute_wrmsse(train_sales_for_wrmsse, merged_b, products_meta)["wrmsse"]
+        model_metrics[b_name] = bm
 
     if run_secondary_model and not train_frame.empty and not test_frame.empty:
         hgb_preds = train_hist_gb_benchmark(train_frame, test_frame, random_seed=random_seed)
@@ -140,16 +169,20 @@ def run_rolling_origin_experiment(
             on=["store_id", "product_id", "origin_date", "target_date"],
             how="inner",
         )
-        model_metrics["hist_gb_quantile"] = compute_all_metrics(
-            merged_h, naive_scale=naive_scale, naive_mse_scale=naive_mse_scale
-        )
+        hm = compute_all_metrics(merged_h, naive_scale=naive_scale, naive_mse_scale=naive_mse_scale)
+        hm["wrmsse"] = compute_wrmsse(train_sales_for_wrmsse, merged_h, products_meta)["wrmsse"]
+        model_metrics["hist_gb_quantile"] = hm
 
     ablation_results: dict[str, dict[str, float]] = {}
     if run_ablation:
         lag_cols = [c for c in FEATURE_COLUMNS if not (c.startswith("lag_") or c.startswith("roll_") or c == "uncensored_roll_mean_28")]
         cal_cols = [c for c in FEATURE_COLUMNS if c not in ("is_weekend", "is_holiday", "on_promo", "dow_sin", "dow_cos")]
         for ab_name, cols in (("without_lag_rolling_features", lag_cols), ("without_calendar_promo_features", cal_cols)):
-            ab_model = LightGBMQuantileForecaster(random_seed=random_seed, feature_cols=cols)
+            ab_model = LightGBMQuantileForecaster(
+                random_seed=random_seed,
+                feature_cols=cols,
+                use_conformal_calibration=use_conformal_calibration,
+            )
             ab_model.fit(train_frame, val_frame)
             ab_pred = ab_model.predict(test_frame, apply_fallbacks=True)
             ab_merged = test_frame[["store_id", "product_id", "origin_date", "target_date", "y"]].merge(
@@ -165,12 +198,10 @@ def run_rolling_origin_experiment(
     importance = forecaster.feature_importance(sample_X=test_frame)
     elapsed = round(time.perf_counter() - t0, 3)
 
-    # Determine honest relative improvement vs seasonal naive
     sn_mae = model_metrics["seasonal_naive"]["mae"]
     lgb_mae = model_metrics["lightgbm_quantile"]["mae"]
     mae_improvement_pct = round(((sn_mae - lgb_mae) / sn_mae) * 100.0, 2) if sn_mae > 0 else 0.0
 
-    # Promotion is determined on validation only. Test metrics remain held out.
     val_preds = forecaster.predict(val_frame, apply_fallbacks=True)
     join_keys = ["store_id", "product_id", "origin_date", "target_date"]
     val_truth = val_frame[[*join_keys, "y"]]
@@ -181,21 +212,25 @@ def run_rolling_origin_experiment(
         )
     }
     val_pairs = sorted(set(zip(val_frame["store_id"], val_frame["product_id"], strict=True)))
-    for name, predictions in predict_baselines(df, val_pairs, val_origin, horizon_days).items():
+    for name, predictions in predict_baselines(
+        df, val_pairs, val_origin, horizon_days, include_intermittent=True
+    ).items():
         validation_metrics[name] = compute_all_metrics(
             val_truth.merge(predictions, on=join_keys, validate="one_to_one"),
             naive_scale=naive_scale, naive_mse_scale=naive_mse_scale,
         )
     best_baseline_mae = min(
-        validation_metrics["last_value_naive"]["mae"],
-        validation_metrics["seasonal_naive"]["mae"],
-        validation_metrics["moving_average_14"]["mae"],
+        validation_metrics[b]["mae"]
+        for b in ("last_value_naive", "seasonal_naive", "moving_average_14", "croston_sba", "tsb_intermittent")
     )
     passes_validation_gate = validation_metrics["lightgbm_quantile"]["mae"] <= best_baseline_mae * 1.05
 
     return {
         "forecaster": forecaster,
         "fit_info": fit_info,
+        "cqr_offsets": fit_info.get("cqr_offsets", {}),
+        "tuning": tuning_info,
+        "wrmsse_breakdown": lgb_wrmsse,
         "metrics": model_metrics,
         "validation_metrics": validation_metrics,
         "promotion_gate_source": "validation",

@@ -1,3 +1,5 @@
+import hashlib
+import secrets
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import Any
@@ -68,3 +70,12 @@ def has_required_role(user_role: str, allowed_roles: tuple[str, ...] | list[str]
     if not allowed_roles:
         return True
     return user_role in allowed_roles
+
+
+def hash_refresh_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def generate_refresh_token_pair() -> tuple[str, str]:
+    raw = secrets.token_urlsafe(48)
+    return raw, hash_refresh_token(raw)

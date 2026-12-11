@@ -156,13 +156,17 @@ cd apps/web; npm install; npm run dev
 <a id="evaluation"></a>
 ## Kết quả đánh giá đo thực tế
 
-Kết quả đánh giá ML sau hiệu chỉnh độ chính xác: [`experiments/ml_remediation_results.json`](experiments/ml_remediation_results.json) (dữ liệu tổng hợp cố định kết thúc ngày `2026-12-08`, `seed=42`, `11,922` dòng quan sát). Chi tiết phương pháp, baseline, nghiên cứu loại bỏ đặc trưng (*ablation*) và giới hạn xem tại [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md).
+Báo cáo ML sau tinh chỉnh Optuna & Split-CQR (2026-12-11): [`experiments/ml_remediation_results.json`](experiments/ml_remediation_results.json) (dữ liệu tổng hợp cố định đến `2026-12-08`, `seed=42`, `--tune` 8 trial). Chi tiết phương pháp, baseline, nghiên cứu loại bỏ đặc trưng (*ablation*) và giới hạn xem tại [`docs/MODEL_EVALUATION.md`](docs/MODEL_EVALUATION.md).
 
-| Chân trời dự báo | LightGBM MAE | Seasonal Naive MAE | Độ phủ khoảng tin cậy 80% |
-|---|---:|---:|---:|
-| **7 ngày** | **3.6222** | 4.3907 | 0.7857 |
-| **14 ngày** | **3.0314** | 4.4075 | **0.8128** |
-| **28 ngày** | **2.9918** | 4.3314 | 0.7787 |
+| Chân trời dự báo | LightGBM + CQR MAE | Seasonal Naive MAE | Độ phủ khoảng tin cậy 80% | WRMSSE |
+|---|---:|---:|---:|---:|
+| **7 ngày** | **3.6222** | 4.3907 | 0.7879 | 1.0471 |
+| **14 ngày** | **3.0314** | 4.4075 | **0.8479** | **0.6529** |
+| **28 ngày** | **3.0007** | 4.3314 | 0.7871 | **0.6495** |
+
+- **Kiểm chứng pipeline chuẩn schema M5 ([`experiments/m5_benchmark_results.json`](experiments/m5_benchmark_results.json)):** `m5_official_files_present: false` (`is_synthetic: true`, chạy trên dữ liệu tổng hợp chuẩn schema M5 do chưa tải file CSV Kaggle gốc) — `WRMSSE: 0.8384`, `MAE: 2.2308`, `Coverage 80%: 0.8036`.
+- **Mô phỏng đối xứng có ràng buộc ([`experiments/simulation_benchmark_results.json`](experiments/simulation_benchmark_results.json)):** Trên 3 seed ở mức ngân sách `45M VND` (ràng buộc ngân sách/kho đối xứng cho mọi chính sách), `stocky_ml_rop` đạt `stockout_rate: 0.0438`, `fill_rate: 0.9522`, `gross_profit: 142,504,037.57`; `stocky_ml_opt` đạt `stockout_rate: 0.0578`, `fill_rate: 0.8427`, `gross_profit: 142,015,492.69` (kèm kịch bản ngân sách chặt `5M VND`).
+- **Kiểm thử tự động (2026-12-11):** `pytest -q` (**165 passed, 0 failed, 0 skipped**, bao gồm kiểm thử khóa dòng đồng thời trực tiếp trên Docker PostgreSQL 16 `:5435`), `ruff check .` (0 lỗi), Vitest `npm test` (6 passed), `tsc` & ESLint (0 lỗi), Next.js `npm run build` (19 route), Playwright E2E `E2E_PASS` (9 ảnh chụp mới tại `docs/screenshots/`).
 
 > **Lưu ý minh bạch:** Việc promote mô hình chỉ dựa trên tập validation (không dùng tập test). Các số liệu tổng hợp này không chứng minh hiệu quả thực tế ngoài cửa hàng thật và cửa sổ kiểm tra cuốn chiếu 28 ngày có sự giao nhau. Các số liệu mô phỏng và độ trễ trước đó trong `experiments/` thuộc lần chạy trước khi hiệu chỉnh; xem chi tiết tại [`docs/REMEDIATION_REPORT.md`](docs/REMEDIATION_REPORT.md).
 

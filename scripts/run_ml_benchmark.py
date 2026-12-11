@@ -21,6 +21,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--end-date", type=date.fromisoformat, default=date(2026, 12, 8))
     parser.add_argument("--output", type=Path, default=Path("experiments/ml_remediation_results.json"))
+    parser.add_argument("--tune", action="store_true", help="Enable Optuna validation hyperparameter tuning for 28d.")
     args = parser.parse_args()
     # Never reuse a mutable app DB or already-seeded profile for evaluation.
     with TemporaryDirectory(prefix="stocky-ml-") as directory:
@@ -62,9 +63,14 @@ def main() -> None:
             random_seed=42,
             run_ablation=(h == 28),
             run_secondary_model=(h == 28),
+            tune_hyperparameters=(args.tune and h == 28),
+            n_tuning_trials=8,
         )
         horizon_results[f"{h}d"] = {
             "metrics": res["metrics"],
+            "cqr_offsets": res.get("cqr_offsets", {}),
+            "wrmsse_breakdown": res.get("wrmsse_breakdown", {}),
+            "tuning": res.get("tuning"),
             "mae_vs_seasonal_naive_pct": res["mae_vs_seasonal_naive_pct"],
             "passes_validation_gate": res["passes_validation_gate"],
             "promotion_gate_source": res["promotion_gate_source"],
