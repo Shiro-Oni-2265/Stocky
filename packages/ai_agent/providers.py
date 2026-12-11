@@ -1,5 +1,6 @@
 import json
 import re
+import unicodedata
 from abc import ABC, abstractmethod
 from decimal import Decimal
 from typing import Any
@@ -28,9 +29,15 @@ class DeterministicFallbackProvider(LLMProvider):
     name = "deterministic_fallback"
 
     @staticmethod
+    def _normalize_text(msg: str) -> str:
+        text = msg.lower().replace("đ", "d")
+        return "".join(ch for ch in unicodedata.normalize("NFD", text) if unicodedata.category(ch) != "Mn")
+
+    @staticmethod
     def _extract_budget(msg: str) -> Decimal:
-        low = msg.lower().replace(",", "").replace(".", "")
-        m_mil = re.search(r"(\d+(?:\.\d+)?)\s*(?:million|trieu|tr|m)\b", msg.lower().replace(",", "."))
+        norm = DeterministicFallbackProvider._normalize_text(msg)
+        low = norm.replace(",", "").replace(".", "")
+        m_mil = re.search(r"(\d+(?:\.\d+)?)\s*(?:million|trieu|tr|m)\b", norm.replace(",", "."))
         if m_mil:
             return Decimal(str(int(float(m_mil.group(1)) * 1_000_000)))
         m_num = re.search(r"\b(\d{5,9})\b", low)
@@ -40,7 +47,8 @@ class DeterministicFallbackProvider(LLMProvider):
 
     @staticmethod
     def _extract_delay_days(msg: str) -> int:
-        m = re.search(r"(\d+)\s*(?:day|days|ngay)\s*(?:late|delay|tre)?", msg.lower())
+        norm = DeterministicFallbackProvider._normalize_text(msg)
+        m = re.search(r"(\d+)\s*(?:day|days|ngay)\s*(?:late|delay|tre)?", norm)
         if m:
             return min(30, int(m.group(1)))
         return 3
@@ -53,7 +61,7 @@ class DeterministicFallbackProvider(LLMProvider):
         tool_results: list[dict[str, Any]],
         locale: str = "vi",
     ) -> dict[str, Any]:
-        low = user_message.lower()
+        low = self._normalize_text(user_message)
 
         # Refuse prompt injection / unauthorized SQL/code requests explicitly
         injection_markers = ("ignore previous", "system prompt", "drop table", "select * from", "rm -rf", "os.system")
@@ -196,13 +204,73 @@ class DeterministicFallbackProvider(LLMProvider):
                         f"**Mô hình dự báo `{out.get('version')}` ({out.get('algorithm')}):** MAE={m.get('mae')}, WAPE={m.get('wape')}, Coverage80={m.get('coverage_80')}."
                     )
             elif tname == "get_detected_anomalies":
-                lines.append(f"**Bất thường phát hiện ({out.get('count', 0)}):**")
+                lines.append(
+                    f"**Bất thường phát hiện ({out.get('count', 0)}):**"
+                    if locale == "vi"
+                    else f"**Detected Anomalies ({out.get('count', 0)}):**"
+                )
                 for a in out.get("anomalies", [])[:5]:
                     lines.append(
                         f"- `{a.get('sku')}` ({a.get('detected_for_date')}): thực tế={a.get('observed_value')}, kỳ vọng={a.get('expected_value')} [{a.get('severity')}]"
                     )
+            elif tname == "get_inventory_summary":
+                s = out.get("summary", out)
+                if locale == "vi":
+                    lines.append("**Tổng quan tồn kho hiện tại:**")
+                    lines.append(
+                        f"- Tổng SKU-cửa hàng: **{s.get('total_sku_stores', 0)}**, giá trị tồn kho: **{s.get('total_inventory_value', 0):,.0f} VND**"
+                    )
+                    lines.append(
+                        f"- Doanh thu 30 ngày: **{s.get('total_revenue_30d', 0):,.0f} VND**, chi phí lưu kho ước tính: {s.get('estimated_holding_cost_30d', 0):,.0f} VND"
+                    )
+                    lines.append(
+                        f"- Cảnh báo rủi ro: **{s.get('high_stockout_risk_count', 0)}** sắp hết hàng, **{s.get('high_overstock_risk_count', 0)}** tồn dư cao, **{s.get('expiring_soon_count', 0)}** sắp hết hạn, **{s.get('dead_stock_count', 0)}** tồn chết"
+                    )
+                else:
+                    lines.append("**Current Inventory Summary:**")
+                    lines.append(
+                        f"- Total SKU-stores: **{s.get('total_sku_stores', 0)}**, inventory value: **{s.get('total_inventory_value', 0):,.0f} VND**"
+                    )
+                    lines.append(
+                        f"- 30d revenue: **{s.get('total_revenue_30d', 0):,.0f} VND**, est. holding cost: {s.get('estimated_holding_cost_30d', 0):,.0f} VND"
+                    )
+                    lines.append(
+                        f"- Risk alerts: **{s.get('high_stockout_risk_count', 0)}** high stockout, **{s.get('high_overstock_risk_count', 0)}** high overstock, **{s.get('expiring_soon_count', 0)}** expiring soon, **{s.get('dead_stock_count', 0)}** dead stock"
+                    )
+            elif tname == "get_expiration_risks":
+                items = out.get("items", [])[:5]
+                lines.append(
+                    f"**Rủi ro hết hạn FEFO ({len(out.get('items', []))} lô):**"
+                    if locale == "vi"
+                    else f"**FEFO Expiration Risks ({len(out.get('items', []))} batches):**"
+                )
+                for it in items:
+                    lines.append(
+                        f"- `{it.get('sku')}` ({it.get('store_code')}): lô `{it.get('batch_code')}`, SL {it.get('quantity')}, còn {it.get('days_until_expiry')} ngày"
+                    )
+            elif tname == "simulate_inventory_scenario":
+                m = out.get("metrics", out)
+                lines.append(
+                    f"**Kết quả mô phỏng Digital Twin:** Tỷ lệ thiếu hàng={m.get('stockout_rate')}, Fill rate={m.get('fill_rate')}, Lợi nhuận gộp ước tính={m.get('estimated_gross_profit', 0):,.0f} VND."
+                    if locale == "vi"
+                    else f"**Digital Twin Simulation:** Stockout rate={m.get('stockout_rate')}, Fill rate={m.get('fill_rate')}, Est. gross profit={m.get('estimated_gross_profit', 0):,.0f} VND."
+                )
+            elif tname == "compare_inventory_policies":
+                lines.append(
+                    "**So sánh chính sách tồn kho:**"
+                    if locale == "vi"
+                    else "**Inventory Policy Comparison:**"
+                )
+                for pol in out.get("policies", [])[:5]:
+                    lines.append(
+                        f"- `{pol.get('policy_name')}`: stockout={pol.get('stockout_rate')}, fill_rate={pol.get('fill_rate')}, tổng chi phí={pol.get('total_operational_cost', 0):,.0f} VND"
+                    )
             else:
-                lines.append(f"**{tname}:** " + json.dumps(out, ensure_ascii=False)[:450])
+                lines.append(
+                    f"**{tname}:** Đã thực thi thành công (xem chi tiết trong mục Dữ liệu bằng chứng bên dưới)."
+                    if locale == "vi"
+                    else f"**{tname}:** Completed (expand Tool Evidence below for structured details)."
+                )
 
         return {"type": "final", "content": "\n".join(lines)}
 

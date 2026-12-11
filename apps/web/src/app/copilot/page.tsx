@@ -213,6 +213,51 @@ export default function CopilotPage() {
         "Create a draft purchase order for the recommended products",
       ];
 
+  const renderInline = (line: string) => {
+    const parts = line.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+    return parts.map((part, i) => {
+      if (part.startsWith("**") && part.endsWith("**")) {
+        return (
+          <strong key={i} className="font-semibold">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      if (part.startsWith("`") && part.endsWith("`")) {
+        return (
+          <code
+            key={i}
+            className="rounded bg-slate-200/80 px-1 py-0.5 font-mono text-[11px] dark:bg-zinc-800"
+          >
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
+      return <span key={i}>{part}</span>;
+    });
+  };
+
+  const renderMessageContent = (content: string) => {
+    const lines = content.split("\n");
+    return (
+      <div className="space-y-1">
+        {lines.map((line, i) => {
+          const trimmed = line.trim();
+          if (!trimmed) return <div key={i} className="h-1" />;
+          if (trimmed.startsWith("- ")) {
+            return (
+              <div key={i} className="flex gap-1.5 pl-1">
+                <span className="select-none text-emerald-600 dark:text-emerald-400">•</span>
+                <span>{renderInline(trimmed.slice(2))}</span>
+              </div>
+            );
+          }
+          return <div key={i}>{renderInline(line)}</div>;
+        })}
+      </div>
+    );
+  };
+
   return (
     <div className="flex h-[calc(100vh-8rem)] gap-4">
       <Card className="hidden w-64 shrink-0 flex-col p-3 lg:flex">
@@ -291,13 +336,13 @@ export default function CopilotPage() {
           {messages.map((m, idx) => (
             <div key={idx} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
               <div
-                className={`max-w-2xl whitespace-pre-wrap rounded-xl px-4 py-3 text-xs leading-relaxed ${
+                className={`max-w-2xl rounded-xl px-4 py-3 text-xs leading-relaxed ${
                   m.role === "user"
-                    ? "bg-emerald-600 text-white"
+                    ? "whitespace-pre-wrap bg-emerald-600 text-white"
                     : "border border-slate-200 bg-slate-50 text-slate-800 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
                 }`}
               >
-                {m.content}
+                {m.role === "user" ? m.content : renderMessageContent(m.content)}
               </div>
               {m.tool_calls && m.tool_calls.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-1.5">
